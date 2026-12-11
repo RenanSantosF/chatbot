@@ -78,6 +78,7 @@ function servicoCom(
     queues as never,
     routing as never,
     collection as never,
+    { ligada: jest.fn().mockResolvedValue(false) } as never,
   );
 
   return { service, escritas, notas, queues };

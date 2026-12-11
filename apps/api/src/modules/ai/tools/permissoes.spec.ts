@@ -80,6 +80,7 @@ function servicoCom(
       missingRequired: jest.fn().mockResolvedValue([]),
       describeForAi: jest.fn().mockResolvedValue([]),
     } as never,
+    { ligada: jest.fn().mockResolvedValue(false) } as never,
   );
 
   return { service, tarefas, escritas };

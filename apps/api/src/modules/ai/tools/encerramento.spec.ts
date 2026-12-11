@@ -60,6 +60,7 @@ function servicoCom(
     {} as never,
     {} as never,
     {} as never,
+    { ligada: jest.fn().mockResolvedValue(false) } as never,
   );
 
   return { service, escritas, notas };

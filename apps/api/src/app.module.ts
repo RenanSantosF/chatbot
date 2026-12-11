@@ -28,6 +28,8 @@ import { TenantsModule } from './modules/tenants/tenants.module';
 import { UsersModule } from './modules/users/users.module';
 import { WhatsappModule } from './modules/whatsapp/whatsapp.module';
 import { WhatsappWebhookModule } from './modules/whatsapp/whatsapp-webhook.module';
+import { DinooModule } from './modules/dinoo/dinoo.module';
+import { DinooWebhookModule } from './modules/dinoo/dinoo-webhook.module';
 
 import { StorageModule } from './modules/storage/storage.module';
 
@@ -58,6 +60,8 @@ import { StorageModule } from './modules/storage/storage.module';
     UsersModule,
     CustomersModule,
     ConversationsModule,
+    DinooModule,
+    DinooWebhookModule,
     CollectionModule,
     InboxSettingsModule,
     CopilotModule,

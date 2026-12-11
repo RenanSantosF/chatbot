@@ -27,6 +27,7 @@ const TENANT_SCOPED_MODELS = new Set([
   'BillingAccount',
   'CustomerNote',
   'AuditLog',
+  'DinooIntegration',
   // KnowledgeChunk não entra aqui: seu campo de embedding é Unsupported,
   // então toda leitura/escrita dele já é SQL raw (ver KnowledgeService),
   // que não passa pela extensão de query do Prisma de jeito nenhum — o

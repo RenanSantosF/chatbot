@@ -2471,6 +2471,31 @@ export class ConversationsService {
    * WhatsApp chama (ver WhatsappWebhookController) e que o simulador de
    * teste usa.
    */
+  /**
+   * Aviso de sistema externo (marcos do pedido no Dinoo) para o cliente.
+   *
+   * Só sai se o cliente escreveu nas últimas 24 h: fora disso a Meta exige
+   * modelo aprovado, e mandar a quem nunca puxou conversa vira spam. Vai
+   * como mensagem da IA, que é com quem o cliente está falando.
+   */
+  async avisarClientePorTelefone(telefone: string, texto: string): Promise<boolean> {
+    const fim = (telefone ?? '').replace(/\D/g, '').slice(-8);
+    if (fim.length < 8) return false;
+    const desde = new Date(Date.now() - 24 * 3_600_000);
+    const conversa = await this.prisma.db.conversation.findFirst({
+      where: {
+        channel: 'WHATSAPP',
+        customer: { phone: { endsWith: fim } },
+        messages: { some: { senderType: 'CUSTOMER', createdAt: { gte: desde } } },
+      },
+      orderBy: { lastMessageAt: 'desc' },
+      select: { id: true },
+    });
+    if (!conversa) return false;
+    await this.persistMessage(conversa.id, { senderType: 'AI', content: texto });
+    return true;
+  }
+
   async receiveInbound(input: {
     customerPhone: string;
     customerName: string;
