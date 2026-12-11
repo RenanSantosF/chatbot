@@ -68,6 +68,8 @@ function montar() {
     fotoDePerfil: jest.fn().mockResolvedValue(null),
   };
 
+  const dinooNumero = { informar: jest.fn().mockResolvedValue(undefined) };
+
   const controller = new EvolutionWebhookController(
     prisma as unknown as PrismaService,
     conversations as unknown as ConversationsService,
@@ -76,6 +78,7 @@ function montar() {
     customers as never,
     evolution as never,
     { garantirWebhook: jest.fn().mockResolvedValue(undefined) } as never,
+    dinooNumero as never,
   );
 
   const req = {} as AuthenticatedRequest;
@@ -88,6 +91,7 @@ function montar() {
     media,
     customers,
     evolution,
+    dinooNumero,
   };
 }
 
@@ -646,6 +650,43 @@ describe('estado da conexão', () => {
         data: expect.objectContaining({ estado: 'CONECTADO', qrCode: null }),
       }),
     );
+  });
+
+  it('grava o número pareado e conta ao Dinoo só quando ele muda', async () => {
+    // É o número que o Dinoo passa a usar como WhatsApp da loja: o pedido
+    // do site vai para ele e os avisos do pedido saem dele.
+    const { controller, prisma, req, dinooNumero } = montar();
+
+    await controller.receber(SEGREDO, req, {
+      event: 'connection.update',
+      instance: 'bellis-1',
+      data: { state: 'open', wuid: '5527999998888:12@s.whatsapp.net' },
+    });
+
+    expect(prisma.client.evolutionSettings.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ connectedPhone: '5527999998888' }),
+      }),
+    );
+    expect(dinooNumero.informar).toHaveBeenCalledWith('tenant-1', '5527999998888');
+
+    // O `open` se repete várias vezes por dia com o mesmo número.
+    dinooNumero.informar.mockClear();
+    prisma.client.evolutionSettings.findFirst.mockResolvedValueOnce({
+      id: 'config-1',
+      tenantId: 'tenant-1',
+      instance: 'bellis-1',
+      webhookSecret: SEGREDO,
+      lastSeenAt: new Date(),
+      estado: 'CONECTADO',
+      connectedPhone: '5527999998888',
+    });
+    await controller.receber(SEGREDO, req, {
+      event: 'connection.update',
+      instance: 'bellis-1',
+      data: { state: 'open', wuid: '5527999998888@s.whatsapp.net' },
+    });
+    expect(dinooNumero.informar).not.toHaveBeenCalled();
   });
 
   it('não marca desconectado no reinício que o protocolo exige', async () => {

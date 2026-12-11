@@ -25,6 +25,10 @@ import {
 } from '../../../customers/customers.service';
 import { RealtimeGateway } from '../../../realtime/realtime.gateway';
 import { EvolutionCanal } from './evolution.canal';
+import {
+  DinooNumeroService,
+  numeroDoWuid,
+} from '../../../dinoo/dinoo-numero.service';
 import { EvolutionService } from './evolution.service';
 import { WhatsappMediaService } from '../../whatsapp-media.service';
 import { mensagemGuardada } from './mensagem-guardada';
@@ -83,6 +87,7 @@ export class EvolutionWebhookController {
     private readonly customers: CustomersService,
     private readonly evolution: EvolutionCanal,
     private readonly sessao: EvolutionService,
+    private readonly dinooNumero: DinooNumeroService,
   ) {}
 
   /**
@@ -130,7 +135,10 @@ export class EvolutionWebhookController {
    * mensagem tenta de novo — e segurar o recebimento por causa de um nome
    * seria trocar mensagem perdida por estética.
    */
-  private async nomeDoGrupo(tenantId: string, groupJid: string): Promise<string> {
+  private async nomeDoGrupo(
+    tenantId: string,
+    groupJid: string,
+  ): Promise<string> {
     const memorizado = this.nomesDeGrupo.get(groupJid);
     if (memorizado) return memorizado;
 
@@ -507,7 +515,10 @@ export class EvolutionWebhookController {
          * mensagem — no pior caso o anexo continua sendo buscado sob
          * demanda, como antes.
          */
-        void this.media.arquivar(externalId, traduzida.metadata.fileName as string | undefined);
+        void this.media.arquivar(
+          externalId,
+          traduzida.metadata.fileName as string | undefined,
+        );
       }
 
       // Mensagem escrita pelo celular da própria empresa. Sem tratar isto,
@@ -690,7 +701,8 @@ export class EvolutionWebhookController {
         : [];
     // O lote final costuma vir vazio, só pra avisar que acabou.
     const ultimo =
-      body.isLatest === true || (!Array.isArray(dados) && dados?.isLatest === true);
+      body.isLatest === true ||
+      (!Array.isArray(dados) && dados?.isLatest === true);
 
     // O percentual vem na raiz do evento, ao lado do `isLatest`.
     const bruto = body.progresso ?? body.progress;
@@ -741,23 +753,28 @@ export class EvolutionWebhookController {
      * mensagem. O teto é baixo de propósito: o pool da API tem 5 conexões
      * (ver PrismaService), e sobram duas pra quem está atendendo agora.
      */
-    await emParalelo([...porContato], IMPORTACOES_SIMULTANEAS, async ([telefone, registro]) => {
-      try {
-        const resultado = await this.conversations.importarHistorico({
-          customerPhone: telefone,
-          customerName: registro.nome ?? telefone,
-          mensagens: registro.mensagens,
-        });
-        importadas += resultado.importadas;
-        if (resultado.conversationId) conversasAfetadas.add(resultado.conversationId);
-      } catch (erro) {
-        // Um contato problemático não pode levar o lote inteiro junto: o
-        // que já foi gravado continua valendo, e o resto segue.
-        this.logger.warn(
-          `Não deu pra importar o histórico de ${telefone}: ${erro instanceof Error ? erro.message : erro}`,
-        );
-      }
-    });
+    await emParalelo(
+      [...porContato],
+      IMPORTACOES_SIMULTANEAS,
+      async ([telefone, registro]) => {
+        try {
+          const resultado = await this.conversations.importarHistorico({
+            customerPhone: telefone,
+            customerName: registro.nome ?? telefone,
+            mensagens: registro.mensagens,
+          });
+          importadas += resultado.importadas;
+          if (resultado.conversationId)
+            conversasAfetadas.add(resultado.conversationId);
+        } catch (erro) {
+          // Um contato problemático não pode levar o lote inteiro junto: o
+          // que já foi gravado continua valendo, e o resto segue.
+          this.logger.warn(
+            `Não deu pra importar o histórico de ${telefone}: ${erro instanceof Error ? erro.message : erro}`,
+          );
+        }
+      },
+    );
 
     /*
      * Terminou é terminou.
@@ -894,9 +911,12 @@ export class EvolutionWebhookController {
       lastSeenAt: Date | null;
       /** Onde a sessão estava antes deste evento — ver `pareamentoNovo`. */
       estado: string;
+      /** O número pareado que já tínhamos gravado. */
+      connectedPhone?: string | null;
     },
   ) {
-    const dados = body.data as { state?: string; statusReason?: number } | undefined;
+    const dados = body.data as
+      { state?: string; statusReason?: number; wuid?: string } | undefined;
     const bruto = dados?.state;
 
     /*
@@ -954,7 +974,9 @@ export class EvolutionWebhookController {
     if (estado === null) {
       this.logger.log(
         `Sessão ${config.instance}: ${
-          reinicioDoProtocolo ? 'reinício exigido pelo protocolo' : 'reconectando (já pareada)'
+          reinicioDoProtocolo
+            ? 'reinício exigido pelo protocolo'
+            : 'reconectando (já pareada)'
         } — estado mantido.`,
       );
       return;
@@ -970,12 +992,24 @@ export class EvolutionWebhookController {
           : 'a sessão caiu no servidor de mensagens'
         : null;
 
+    const numeroPareado =
+      estado === 'CONECTADO' ? numeroDoWuid(dados?.wuid) : null;
+    // Desvincular no aparelho é o único fim de verdade da sessão; as outras
+    // quedas voltam sozinhas com o mesmo número.
+    const desvinculado =
+      estado === 'DESCONECTADO' && dados?.statusReason === 401;
+
     await this.prisma.client.evolutionSettings.update({
       where: { id: config.id },
       data: {
         estado,
+        ...(desvinculado ? { connectedPhone: null } : {}),
         ...(estado === 'CONECTADO'
           ? {
+              // O número de quem pareou vem junto do `open`. Era um campo
+              // que existia e nunca era gravado; agora ele alimenta o
+              // Dinoo, que usa este número como o WhatsApp da loja.
+              ...(numeroPareado ? { connectedPhone: numeroPareado } : {}),
               lastSeenAt: new Date(),
               qrCode: null,
               pairingCode: null,
@@ -1035,6 +1069,13 @@ export class EvolutionWebhookController {
       lastError,
     });
 
+    // Só quando o número muda: o `open` chega várias vezes por dia.
+    if (numeroPareado && numeroPareado !== config.connectedPhone) {
+      void this.dinooNumero.informar(config.tenantId, numeroPareado);
+    } else if (desvinculado && config.connectedPhone) {
+      void this.dinooNumero.informar(config.tenantId, null);
+    }
+
     this.logger.log(`Sessão ${config.instance}: ${estado}.`);
   }
 
@@ -1052,7 +1093,8 @@ export class EvolutionWebhookController {
     const qrCode = dados?.qrcode?.base64 ?? dados?.base64 ?? null;
     // O mesmo evento serve aos dois jeitos de parear: com número, a
     // Evolution renova o CÓDIGO em vez da imagem, e ele expira igual.
-    const pairingCode = dados?.qrcode?.pairingCode ?? dados?.pairingCode ?? null;
+    const pairingCode =
+      dados?.qrcode?.pairingCode ?? dados?.pairingCode ?? null;
     if (!qrCode && !pairingCode) return;
 
     await this.prisma.client.evolutionSettings.update({
@@ -1157,10 +1199,12 @@ export function textoEditado(
     if (dentro) return dentro;
   }
   if (typeof mensagem.conversation === 'string') return mensagem.conversation;
-  const estendida = mensagem.extendedTextMessage as { text?: unknown } | undefined;
+  const estendida = mensagem.extendedTextMessage as
+    { text?: unknown } | undefined;
   if (typeof estendida?.text === 'string') return estendida.text;
   for (const parte of ['imageMessage', 'videoMessage', 'documentMessage']) {
-    const legenda = (mensagem[parte] as { caption?: unknown } | undefined)?.caption;
+    const legenda = (mensagem[parte] as { caption?: unknown } | undefined)
+      ?.caption;
     if (typeof legenda === 'string') return legenda;
   }
   return null;

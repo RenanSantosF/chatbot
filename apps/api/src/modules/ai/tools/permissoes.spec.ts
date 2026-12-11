@@ -82,6 +82,7 @@ function servicoCom(
       describeForAi: jest.fn().mockResolvedValue([]),
     } as never,
     { get: jest.fn().mockResolvedValue({ queueVisibility: 'ALL' }) } as never,
+    { ligada: jest.fn().mockResolvedValue(false) } as never,
   );
 
   return { service, tarefas, escritas };

@@ -8,6 +8,7 @@ import {
   ListTree,
   MessageCircle,
   Route,
+  UtensilsCrossed,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -40,6 +41,12 @@ export const SETTINGS_SECTIONS = [
     permission: "whatsapp.manage",
   },
   { href: "/dashboard/settings/ai", label: "IA", icon: Bot, permission: "ai.manage" },
+  {
+    href: "/dashboard/settings/dinoo",
+    label: "Integração Dinoo",
+    icon: UtensilsCrossed,
+    permission: "ai.manage",
+  },
   {
     href: "/dashboard/settings/knowledge",
     label: "Conhecimento",

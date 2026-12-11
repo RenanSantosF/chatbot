@@ -4051,6 +4051,70 @@ export class ConversationsService {
    * WhatsApp chama (ver WhatsappWebhookController) e que o simulador de
    * teste usa.
    */
+  /**
+   * Aviso do pedido (Dinoo) para o cliente, saindo do WhatsApp da empresa.
+   *
+   * A primeira versão só mandava se o cliente tivesse escrito nas últimas
+   * 24 h — a regra da Meta. Mas a empresa conecta por QR code, e nesse
+   * canal não há janela: o aparelho manda como qualquer pessoa manda. O
+   * efeito daquela trava era o pior possível para quem pediu pelo site:
+   * ele nunca tinha escrito, então nunca recebia nada — nem o "recebemos
+   * seu pedido", nem o link para acompanhar.
+   *
+   * Agora a conversa do cliente é reaproveitada se existir (para o aviso
+   * cair no mesmo histórico) e criada se não existir. O número é conferido
+   * antes de abrir conversa nova: mandar para número sem WhatsApp é o que
+   * põe a conexão da empresa em risco.
+   *
+   * Sai como mensagem automática da IA: não tira a conversa da fila de
+   * quem precisa de resposta nem zera o contador de não lidas.
+   */
+  async avisarClientePorTelefone(
+    telefone: string,
+    texto: string,
+    nome?: string,
+  ): Promise<boolean> {
+    let digitos = (telefone ?? '').replace(/\D/g, '');
+    if (digitos.length < 10) return false;
+    // O Dinoo guarda DDD + número; o WhatsApp precisa do DDI.
+    if (digitos.length <= 11) digitos = `55${digitos}`;
+    const fim = digitos.slice(-8);
+
+    let conversa = await this.prisma.db.conversation.findFirst({
+      where: { channel: 'WHATSAPP', customer: { phone: { endsWith: fim } } },
+      orderBy: { lastMessageAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (!conversa) {
+      if ((await this.whatsapp.numeroExiste(digitos)) === false) return false;
+      const customer = await this.customers.findOrCreateByPhone({
+        phone: digitos,
+        name: nome?.trim() || digitos,
+      });
+      const comIa = await this.aiEngine.podeAtender();
+      conversa = await this.prisma.db.conversation.create({
+        data: {
+          tenantId: this.prisma.tenantId,
+          customerId: customer.id,
+          channel: 'WHATSAPP',
+          // Se o cliente responder ("obrigado", "cadê?"), quem atende é a
+          // IA — que consulta o pedido pelo Dinoo.
+          aiMode: comIa ? 'AI_ACTIVE' : 'HUMAN_ACTIVE',
+          status: 'WAITING_CUSTOMER',
+        },
+        select: { id: true },
+      });
+    }
+
+    await this.persistMessage(conversa.id, {
+      senderType: 'AI',
+      content: texto,
+      automatica: true,
+    });
+    return true;
+  }
+
   async receiveInbound(
     input: Parameters<ConversationsService['receberInbound']>[0],
   ) {

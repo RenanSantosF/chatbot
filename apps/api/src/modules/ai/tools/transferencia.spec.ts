@@ -80,6 +80,7 @@ function servicoCom(
     routing as never,
     collection as never,
     { get: jest.fn().mockResolvedValue({ queueVisibility: 'ALL' }) } as never,
+    { ligada: jest.fn().mockResolvedValue(false) } as never,
   );
 
   return { service, escritas, notas, queues };

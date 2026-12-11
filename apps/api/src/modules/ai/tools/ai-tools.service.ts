@@ -12,6 +12,7 @@ import { QueuesService } from '../../queues/queues.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { CollectionService } from '../../collection/collection.service';
 import { RoutingService } from '../../routing/routing.service';
+import { DinooService, type PedidoDinoo } from '../../dinoo/dinoo.service';
 import type {
   AiToolCallResult,
   AiToolDeclaration,
@@ -90,6 +91,7 @@ export class AiToolsService {
     private readonly routing: RoutingService,
     private readonly collection: CollectionService,
     private readonly inboxSettings: InboxSettingsService,
+    private readonly dinoo: DinooService,
   ) {}
 
   /** `emitToTenant`, mas só pra quem pode ver ESTA conversa (ver ConversationsService.emitirParaConversa). */
@@ -105,6 +107,16 @@ export class AiToolsService {
       settings.queueVisibility,
     );
     this.realtime.emitToUsers(destinatarios, event, payload);
+  }
+
+  /** Telefone do cliente da conversa: quem pede é quem está falando. */
+  private async telefoneDaConversa(conversationId: string): Promise<{ phone: string; name: string }> {
+    const c = await this.prisma.db.conversation.findFirst({
+      where: { id: conversationId },
+      include: { customer: true },
+    });
+    if (!c?.customer?.phone) throw new Error('Conversa sem telefone do cliente.');
+    return { phone: c.customer.phone, name: c.customer.name ?? '' };
   }
 
   private readonly registry: BuiltInTool[] = [
@@ -463,6 +475,137 @@ export class AiToolsService {
         return this.collection.save(ctx.conversationId, values);
       },
     },
+    // ── Dinoo: pedidos do restaurante. Só aparecem com a integração ligada.
+    {
+      key: 'dinooLoja',
+      name: 'Dinoo: dados da loja',
+      description:
+        'Horário de funcionamento, se a loja está aberta agora, bairros atendidos com a taxa, pedido mínimo, formas de pagamento e o link do cardápio online. Use para responder dúvidas sobre a loja e antes de fechar um pedido.',
+      parametersSchema: { type: 'object', properties: {} },
+      execute: async () => this.dinoo.loja(),
+    },
+    {
+      key: 'dinooCardapio',
+      name: 'Dinoo: cardápio',
+      description:
+        'Cardápio do que está à venda AGORA (o que esgotou já não vem), com id, preço e adicionais. Use quando o cliente pedir o cardápio, perguntar de um produto ou preço, e SEMPRE antes de montar um pedido (os ids vêm daqui). Ao mandar o cardápio, liste por categoria, com nome e preço, de forma curta, e mande também o link (menuUrl).',
+      parametersSchema: { type: 'object', properties: {} },
+      execute: async () => this.dinoo.cardapio(),
+    },
+    {
+      key: 'dinooTaxaEntrega',
+      name: 'Dinoo: taxa de entrega',
+      description: 'Calcula a taxa e o tempo de entrega para o endereço do cliente.',
+      parametersSchema: {
+        type: 'object',
+        properties: {
+          bairro: { type: 'string' },
+          rua: { type: 'string' },
+          numero: { type: 'string' },
+          cidade: { type: 'string' },
+          uf: { type: 'string', description: 'Sigla do estado, ex.: ES' },
+          cep: { type: 'string' },
+        },
+        required: ['bairro'],
+      },
+      execute: async (args) =>
+        this.dinoo.taxaDeEntrega({
+          neighborhood: String(args.bairro ?? ''),
+          street: String(args.rua ?? ''),
+          number: String(args.numero ?? ''),
+          city: String(args.cidade ?? ''),
+          state: String(args.uf ?? ''),
+          zipCode: String(args.cep ?? ''),
+        }),
+    },
+    {
+      key: 'dinooFazerPedido',
+      name: 'Dinoo: fazer pedido',
+      description:
+        'Registra o pedido na loja. ANTES de chamar: (1) consulte o cardápio para ter os ids; (2) para entrega, tenha rua, número, bairro, cidade, UF e CEP e calcule a taxa; (3) mostre ao cliente o resumo com itens, adicionais, taxa, total e forma de pagamento e peça a confirmação. Só chame depois do "sim" do cliente. Depois de criado, mande o código e o link de acompanhamento.',
+      parametersSchema: {
+        type: 'object',
+        properties: {
+          tipo: { type: 'string', enum: ['DELIVERY', 'PICKUP'], description: 'DELIVERY = entrega, PICKUP = retirada na loja' },
+          nome: { type: 'string', description: 'Nome do cliente' },
+          itens: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                produtoId: { type: 'string', description: 'id do produto, do cardápio' },
+                quantidade: { type: 'integer' },
+                observacao: { type: 'string' },
+                adicionais: { type: 'array', items: { type: 'string' }, description: 'ids das opções de adicionais' },
+              },
+              required: ['produtoId', 'quantidade'],
+            },
+          },
+          endereco: {
+            type: 'object',
+            properties: {
+              rua: { type: 'string' },
+              numero: { type: 'string' },
+              complemento: { type: 'string' },
+              bairro: { type: 'string' },
+              cidade: { type: 'string' },
+              uf: { type: 'string' },
+              cep: { type: 'string' },
+              referencia: { type: 'string' },
+            },
+          },
+          pagamento: { type: 'string', description: 'Forma de pagamento aceita pela loja, ex.: Pix, Dinheiro, Cartão de crédito' },
+          observacao: { type: 'string', description: 'Troco para quanto, ou outra observação' },
+        },
+        required: ['tipo', 'itens', 'pagamento'],
+      },
+      execute: async (args, ctx) => {
+        const cliente = await this.telefoneDaConversa(ctx.conversationId);
+        const itens = Array.isArray(args.itens) ? (args.itens as Record<string, unknown>[]) : [];
+        const e = (args.endereco ?? {}) as Record<string, unknown>;
+        const tipo = args.tipo === 'PICKUP' ? 'PICKUP' : 'DELIVERY';
+        const pedido: PedidoDinoo = {
+          type: tipo,
+          customer: { name: String(args.nome || cliente.name || 'Cliente'), phone: cliente.phone },
+          items: itens.map((i) => ({
+            productId: String(i.produtoId ?? ''),
+            quantity: Math.max(1, Number(i.quantidade) || 1),
+            ...(i.observacao ? { notes: String(i.observacao) } : {}),
+            ...(Array.isArray(i.adicionais) && i.adicionais.length
+              ? { additionalIds: (i.adicionais as unknown[]).map(String) }
+              : {}),
+          })),
+          ...(tipo === 'DELIVERY'
+            ? {
+                address: {
+                  street: String(e.rua ?? ''),
+                  number: String(e.numero ?? ''),
+                  complement: e.complemento ? String(e.complemento) : undefined,
+                  neighborhood: String(e.bairro ?? ''),
+                  city: String(e.cidade ?? ''),
+                  state: String(e.uf ?? ''),
+                  zipCode: String(e.cep ?? '').replace(/\D/g, '') || '00000000',
+                  reference: e.referencia ? String(e.referencia) : undefined,
+                },
+              }
+            : {}),
+          payment: String(args.pagamento ?? ''),
+          ...(args.observacao ? { notes: String(args.observacao) } : {}),
+        };
+        return this.dinoo.fazerPedido(pedido);
+      },
+    },
+    {
+      key: 'dinooMeusPedidos',
+      name: 'Dinoo: consultar pedidos',
+      description:
+        'Pedidos recentes do cliente desta conversa, com status e link de acompanhamento. Use quando ele perguntar "cadê meu pedido", "já saiu?" ou quiser o link do rastreio.',
+      parametersSchema: { type: 'object', properties: {} },
+      execute: async (_args, ctx) => {
+        const cliente = await this.telefoneDaConversa(ctx.conversationId);
+        return this.dinoo.pedidosDoTelefone(cliente.phone);
+      },
+    },
   ];
 
   /** NONE desliga a memória por completo — nem declarada pra IA ela é. */
@@ -583,9 +726,12 @@ export class AiToolsService {
       enabledKeys.delete('rememberCustomerInfo');
     }
 
-    const enabledTools = this.registry.filter((tool) =>
-      enabledKeys.has(tool.key),
-    );
+    // Ferramentas do Dinoo só existem para quem ligou a integração.
+    if (!(await this.dinoo.ligada().catch(() => false))) {
+      for (const key of [...enabledKeys]) if (key.startsWith('dinoo')) enabledKeys.delete(key);
+    }
+
+    const enabledTools = this.registry.filter((tool) => enabledKeys.has(tool.key));
     const escalates = enabledKeys.has('transferToQueue');
     const [queues, rules, collectionFields] = await Promise.all([
       escalates ? this.prisma.db.queue.findMany() : Promise.resolve([]),

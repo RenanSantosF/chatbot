@@ -104,6 +104,7 @@ model Tenant {
   inboxSettings       InboxSettings?
   whatsappSettings    WhatsAppSettings?
   evolutionSettings   EvolutionSettings?
+  dinooIntegration    DinooIntegration?
   auditLogs           AuditLog[]
   historicosGuardados HistoricoGuardado[]
   pushSubscriptions   PushSubscription[]
@@ -1588,3 +1589,25 @@ model AvaliacaoDeAtendimento {
   @@index([tenantId, createdAt])
   @@map("avaliacoes_de_atendimento")
 }
+
+/// Ligação com o sistema de pedidos Dinoo: a IA lê o cardápio, calcula a
+/// entrega, faz o pedido e consulta o andamento; o Dinoo avisa os marcos do
+/// pedido por webhook e a IA repassa ao cliente na conversa.
+model DinooIntegration {
+  id                     String   @id @default(uuid())
+  tenantId               String   @unique
+  /// Endereço da API do Dinoo, ex.: https://api.dinoo.com.br
+  baseUrl                String
+  apiKeyEncrypted        String
+  /// Segredo que o Dinoo usa para assinar os avisos (HMAC-SHA256).
+  webhookSecretEncrypted String?
+  storeName              String?
+  enabled                Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("dinoo_integrations")
+}
+

@@ -1,0 +1,211 @@
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { EncryptionService } from '../../common/crypto/encryption.service';
+import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
+import { normalizarUrl } from './dinoo-assinatura';
+
+export interface PedidoDinoo {
+  type: 'DELIVERY' | 'PICKUP';
+  customer: { name: string; phone: string };
+  items: {
+    productId: string;
+    quantity: number;
+    notes?: string;
+    additionalIds?: string[];
+  }[];
+  address?: {
+    street: string;
+    number: string;
+    complement?: string;
+    neighborhood: string;
+    city: string;
+    state: string;
+    zipCode: string;
+    reference?: string;
+  };
+  payment: string;
+  notes?: string;
+}
+
+/**
+ * Fala com o sistema de pedidos Dinoo em nome da empresa (tenant) logada.
+ * A chave é gerada pela loja no painel do Dinoo (WhatsApp com IA).
+ */
+@Injectable()
+export class DinooService {
+  private readonly logger = new Logger(DinooService.name);
+
+  constructor(
+    private readonly prisma: TenantPrismaService,
+    private readonly crypto: EncryptionService,
+  ) {}
+
+  async paraOPainel() {
+    const i = await this.prisma.db.dinooIntegration.findFirst();
+    return {
+      conectado: Boolean(i),
+      enabled: i?.enabled ?? false,
+      baseUrl: i?.baseUrl ?? null,
+      loja: i?.storeName ?? null,
+      avisos: Boolean(i?.webhookSecretEncrypted),
+    };
+  }
+
+  /**
+   * Testa a chave, registra o webhook dos avisos e guarda tudo cifrado.
+   * Falhou em qualquer passo, nada é salvo.
+   */
+  async conectar(baseUrlCru: string, apiKey: string) {
+    const baseUrl = normalizarUrl(baseUrlCru);
+    const key = apiKey.trim();
+    const loja = await this.chamar<{ name: string }>(
+      { baseUrl, key },
+      '/bot/store',
+    ).catch((e: Error) => {
+      throw new BadRequestException(
+        `Não deu para falar com o Dinoo: ${e.message}`,
+      );
+    });
+    const publica = process.env.API_PUBLIC_URL?.trim().replace(/\/+$/, '');
+    let segredo: string | null = null;
+    if (publica) {
+      // O número pareado aqui vira o WhatsApp da loja no Dinoo: o pedido do
+      // site vai para ele, e os avisos saem dele. Depois, cada troca de
+      // aparelho é avisada pelo webhook da Evolution (DinooNumeroService).
+      const pareado = await this.prisma.db.evolutionSettings.findFirst({
+        select: { connectedPhone: true },
+      });
+      const r = await this.chamar<{ secret: string }>(
+        { baseUrl, key },
+        '/bot/webhook',
+        {
+          method: 'POST',
+          body: {
+            url: `${publica}/integrations/dinoo/webhook/${this.prisma.tenantId}`,
+            ...(pareado?.connectedPhone
+              ? { whatsappNumber: pareado.connectedPhone }
+              : {}),
+          },
+        },
+      );
+      segredo = r.secret;
+    } else {
+      this.logger.warn(
+        'API_PUBLIC_URL ausente: os avisos de pedido não serão recebidos.',
+      );
+    }
+    const dados = {
+      baseUrl,
+      apiKeyEncrypted: this.crypto.encrypt(key),
+      webhookSecretEncrypted: segredo ? this.crypto.encrypt(segredo) : null,
+      storeName: loja.name,
+      enabled: true,
+    };
+    const atual = await this.prisma.db.dinooIntegration.findFirst({
+      select: { id: true },
+    });
+    if (atual) {
+      await this.prisma.db.dinooIntegration.update({
+        where: { id: atual.id },
+        data: dados,
+      });
+    } else {
+      await this.prisma.db.dinooIntegration.create({
+        data: { tenantId: this.prisma.tenantId, ...dados },
+      });
+    }
+    return this.paraOPainel();
+  }
+
+  async atualizar(enabled: boolean) {
+    await this.prisma.db.dinooIntegration.updateMany({ data: { enabled } });
+    return this.paraOPainel();
+  }
+
+  async desconectar() {
+    await this.prisma.db.dinooIntegration.deleteMany({});
+    return this.paraOPainel();
+  }
+
+  /** Credenciais da empresa, ou null se não está ligada. */
+  async credenciais(): Promise<{ baseUrl: string; key: string } | null> {
+    const i = await this.prisma.db.dinooIntegration.findFirst();
+    if (!i || !i.enabled) return null;
+    return { baseUrl: i.baseUrl, key: this.crypto.decrypt(i.apiKeyEncrypted) };
+  }
+
+  async ligada(): Promise<boolean> {
+    return (
+      (await this.prisma.db.dinooIntegration.count({
+        where: { enabled: true },
+      })) > 0
+    );
+  }
+
+  private async chamar<T>(
+    c: { baseUrl: string; key: string },
+    caminho: string,
+    init: { method?: string; body?: unknown } = {},
+  ): Promise<T> {
+    const res = await fetch(`${c.baseUrl}${caminho}`, {
+      method: init.method ?? 'GET',
+      headers: {
+        Authorization: `Bearer ${c.key}`,
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const texto = await res.text();
+    let corpo: unknown = null;
+    try {
+      corpo = texto ? JSON.parse(texto) : null;
+    } catch {
+      corpo = texto;
+    }
+    if (!res.ok) {
+      const msg =
+        corpo && typeof corpo === 'object' && 'message' in corpo
+          ? corpo.message
+          : `erro ${res.status}`;
+      throw new Error(Array.isArray(msg) ? msg.join('; ') : String(msg));
+    }
+    return corpo as T;
+  }
+
+  private async usar<T>(
+    caminho: string,
+    init?: { method?: string; body?: unknown },
+  ): Promise<T> {
+    const c = await this.credenciais();
+    if (!c) throw new Error('Integração com o Dinoo desligada.');
+    return this.chamar<T>(c, caminho, init);
+  }
+
+  loja() {
+    return this.usar<Record<string, unknown>>('/bot/store');
+  }
+
+  cardapio() {
+    return this.usar<Record<string, unknown>>('/bot/menu');
+  }
+
+  taxaDeEntrega(endereco: Record<string, string>) {
+    return this.usar<Record<string, unknown>>('/bot/quote', {
+      method: 'POST',
+      body: { address: endereco },
+    });
+  }
+
+  fazerPedido(pedido: PedidoDinoo) {
+    return this.usar<Record<string, unknown>>('/bot/orders', {
+      method: 'POST',
+      body: pedido,
+    });
+  }
+
+  pedidosDoTelefone(telefone: string) {
+    return this.usar<Record<string, unknown>[]>(
+      `/bot/orders?phone=${encodeURIComponent(telefone)}`,
+    );
+  }
+}
