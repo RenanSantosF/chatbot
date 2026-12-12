@@ -48,6 +48,7 @@ const TENANT_SCOPED_MODELS = new Set([
   'QuickReply',
   'HistoricoGuardado',
   'DinooIntegration',
+  'ConviteDinoo',
   // KnowledgeChunk não entra aqui: seu campo de embedding é Unsupported,
   // então toda leitura/escrita dele já é SQL raw (ver KnowledgeService),
   // que não passa pela extensão de query do Prisma de jeito nenhum — o
@@ -99,13 +100,19 @@ export function applyTenantScope(client: PrismaClient, tenantId: string) {
             scopedArgs.data = { ...(scopedArgs.data ?? {}), tenantId };
           }
 
-          if (operation === 'createMany' || operation === 'createManyAndReturn') {
+          if (
+            operation === 'createMany' ||
+            operation === 'createManyAndReturn'
+          ) {
             // `data` aceita lista OU objeto único. Sem tratar o segundo
             // caso, um createMany com um registro só passava sem tenantId
             // — e o banco recusava a escrita (ou, pior, aceitaria se a
             // coluna algum dia ganhasse padrão).
             scopedArgs.data = Array.isArray(scopedArgs.data)
-              ? scopedArgs.data.map((item: Record<string, any>) => ({ ...item, tenantId }))
+              ? scopedArgs.data.map((item: Record<string, any>) => ({
+                  ...item,
+                  tenantId,
+                }))
               : { ...(scopedArgs.data ?? {}), tenantId };
           }
 

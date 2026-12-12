@@ -6,12 +6,14 @@ import {
   Patch,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { BillingExempt } from '../../common/billing/billing-exempt.decorator';
 import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
 import { DinooPlanoService } from './dinoo-plano.service';
 import { RequiresPermission } from '../../common/auth/permission.decorator';
 import { AtualizarDinooDto, ConectarDinooDto } from './dto/dinoo.dto';
+import { AceitarConviteDto } from './dto/parceiro.dto';
 import { DinooService } from './dinoo.service';
 
 /** Configurações → Integração Dinoo. */
@@ -37,6 +39,21 @@ export class DinooController {
   @Get()
   get() {
     return this.dinoo.paraOPainel();
+  }
+
+  /** Convite vindo do "Ativar o Bellis" do Dinoo (conta que já existia). */
+  @Get('convite')
+  @BillingExempt()
+  @RequiresPermission('ai.manage')
+  verConvite(@Query('token') token: string) {
+    return this.dinoo.convite(token ?? '');
+  }
+
+  @Post('convite')
+  @BillingExempt()
+  @RequiresPermission('ai.manage')
+  aceitarConvite(@Body() dto: AceitarConviteDto) {
+    return this.dinoo.aceitarConvite(dto.token);
   }
 
   @Put()

@@ -27,6 +27,9 @@ export default function DinooPage() {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
+  // O Dinoo entrega endereço e chave num código só (dnc_…). Os dois campos
+  // separados ficam para quem gerou a chave do jeito antigo.
+  const [separados, setSeparados] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
@@ -44,7 +47,7 @@ export default function DinooPage() {
     try {
       const e = await apiFetch<Estado>("/integrations/dinoo", {
         method: "PUT",
-        body: JSON.stringify({ baseUrl, apiKey }),
+        body: JSON.stringify(separados ? { baseUrl, apiKey } : { apiKey }),
       });
       setEstado(e);
       setApiKey("");
@@ -101,29 +104,52 @@ export default function DinooPage() {
           )}
 
           <form onSubmit={conectar} className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="dinoo-url">Endereço da API do Dinoo</Label>
-              <Input
-                id="dinoo-url"
-                placeholder="https://api.seudominio.com.br"
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="dinoo-key">Chave da integração</Label>
-              <Input
-                id="dinoo-key"
-                placeholder="dnk_..."
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                required
-              />
-              <p className="text-xs text-muted-foreground">
-                Gere no painel do Dinoo em Mais → WhatsApp com IA.
-              </p>
-            </div>
+            {separados ? (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="dinoo-url">Endereço da API do Dinoo</Label>
+                  <Input
+                    id="dinoo-url"
+                    placeholder="https://api.seudominio.com.br"
+                    value={baseUrl}
+                    onChange={(e) => setBaseUrl(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="dinoo-key">Chave da integração</Label>
+                  <Input
+                    id="dinoo-key"
+                    placeholder="dnk_..."
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    required
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="dinoo-codigo">Código de conexão</Label>
+                <Input
+                  id="dinoo-codigo"
+                  placeholder="dnc_..."
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  required
+                />
+                <p className="text-xs text-muted-foreground">
+                  No Dinoo: Mais → WhatsApp com IA → Copiar código. Ou, mais fácil ainda, toque em
+                  &quot;Ativar o Bellis&quot; lá e pronto.
+                </p>
+              </div>
+            )}
+            <button
+              type="button"
+              className="self-start text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              onClick={() => setSeparados((v) => !v)}
+            >
+              {separados ? "Usar o código de conexão" : "Tenho endereço e chave separados"}
+            </button>
             <div className="flex gap-2">
               <Button type="submit" disabled={salvando}>
                 {salvando ? "Conectando…" : estado.conectado ? "Trocar chave" : "Conectar"}

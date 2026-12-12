@@ -105,6 +105,7 @@ model Tenant {
   whatsappSettings    WhatsAppSettings?
   evolutionSettings   EvolutionSettings?
   dinooIntegration    DinooIntegration?
+  convitesDinoo       ConviteDinoo[]
   auditLogs           AuditLog[]
   historicosGuardados HistoricoGuardado[]
   pushSubscriptions   PushSubscription[]
@@ -1616,5 +1617,26 @@ model DinooIntegration {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("dinoo_integrations")
+}
+
+/// Ativação pelo Dinoo para quem JÁ tem conta no Bellis: o Dinoo manda a
+/// chave, mas ela só vira integração quando alguém da empresa, logado,
+/// aceita. Sem isso, qualquer conta no Dinoo com o e-mail de outra pessoa
+/// ligaria a loja dela numa conta Bellis alheia.
+model ConviteDinoo {
+  id              String    @id @default(uuid())
+  tenantId        String
+  tokenHash       String    @unique
+  baseUrl         String
+  apiKeyEncrypted String
+  storeName       String?
+  expiraEm        DateTime
+  usadoEm         DateTime?
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("convites_dinoo")
 }
 

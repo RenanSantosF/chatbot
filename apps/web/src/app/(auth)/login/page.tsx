@@ -34,7 +34,13 @@ function Entrar() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Vindo da tela de senha nova: confirma que deu certo.
-  const senhaRedefinida = useSearchParams().get("senha") === "redefinida";
+  const parametros = useSearchParams();
+  const aviso = parametros.get("senha");
+  const senhaRedefinida = aviso === "redefinida" || aviso === "criada";
+  // Para onde voltar depois de entrar (ex.: o convite do Dinoo). Só
+  // caminho deste site: "//outro.com" ou "https://" viraria redirecionamento aberto.
+  const proximoCru = parametros.get("proximo");
+  const proximo = proximoCru?.startsWith("/") && !proximoCru.startsWith("//") ? proximoCru : "/dashboard";
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -45,7 +51,7 @@ function Entrar() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      router.push("/dashboard");
+      router.push(proximo);
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não deu pra entrar agora.");
@@ -79,7 +85,7 @@ function Entrar() {
           </div>
           {senhaRedefinida ? (
             <p className="rounded-md bg-primary/10 px-3 py-2 text-sm text-foreground">
-              Senha nova salva. Entre com ela.
+              {aviso === "criada" ? "Senha criada. Entre com ela para abrir o Bellis." : "Senha nova salva. Entre com ela."}
             </p>
           ) : null}
           <div className="flex flex-col gap-2">

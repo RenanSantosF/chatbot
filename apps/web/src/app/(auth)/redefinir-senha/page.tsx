@@ -46,6 +46,8 @@ function RedefinirSenha() {
   const parametros = useSearchParams();
   // Guardado no primeiro render: logo depois ele sai da barra de endereço.
   const [token] = useState(() => parametros.get("token"));
+  // Conta criada pelo "Ativar o Bellis" do Dinoo: é a primeira senha, não uma troca.
+  const [doDinoo] = useState(() => parametros.get("origem") === "dinoo");
   const [conferido, setConferido] = useState<boolean | null>(null);
   const estado = !token ? "invalido" : conferido === null ? "conferindo" : conferido ? "valido" : "invalido";
   const [senha, setSenha] = useState("");
@@ -83,7 +85,7 @@ function RedefinirSenha() {
         method: "POST",
         body: JSON.stringify({ token, senha }),
       });
-      router.push("/login?senha=redefinida");
+      router.push(doDinoo ? "/login?senha=criada" : "/login?senha=redefinida");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não deu pra salvar agora. Tente de novo.");
       setLoading(false);
@@ -98,7 +100,9 @@ function RedefinirSenha() {
         <CardHeader className="px-0">
           <CardTitle className="text-2xl tracking-tight">Link expirado</CardTitle>
           <CardDescription className="text-pretty">
-            Este link já foi usado ou passou dos 30 minutos. Peça um novo — leva um instante.
+            {doDinoo
+              ? "Este link já foi usado ou venceu. Peça um novo em \"Esqueci minha senha\" com o e-mail do Dinoo."
+              : "Este link já foi usado ou passou dos 30 minutos. Peça um novo — leva um instante."}
           </CardDescription>
         </CardHeader>
         <CardFooter className="flex flex-col gap-4 px-0">
@@ -116,9 +120,13 @@ function RedefinirSenha() {
   return (
     <Card className="w-full max-w-sm bg-transparent ring-0">
       <CardHeader className="px-0">
-        <CardTitle className="text-2xl tracking-tight">Criar senha nova</CardTitle>
+        <CardTitle className="text-2xl tracking-tight">
+          {doDinoo ? "Crie sua senha do Bellis" : "Criar senha nova"}
+        </CardTitle>
         <CardDescription className="text-pretty">
-          Depois de salvar, quem estiver logado com a senha antiga sai da conta.
+          {doDinoo
+            ? "Sua conta foi criada pelo Dinoo e já está ligada à sua loja. Falta só escolher a senha."
+            : "Depois de salvar, quem estiver logado com a senha antiga sai da conta."}
         </CardDescription>
       </CardHeader>
       <form onSubmit={handleSubmit}>

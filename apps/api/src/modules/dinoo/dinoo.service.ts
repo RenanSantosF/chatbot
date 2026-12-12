@@ -1,8 +1,15 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
 import { normalizarUrl, urlPublicaDaApi } from './dinoo-assinatura';
 import { DinooPlanoService } from './dinoo-plano.service';
+import { lerCodigoDeConexao } from './dinoo-parceiro';
 
 export interface PedidoDinoo {
   type: 'DELIVERY' | 'PICKUP';
@@ -60,9 +67,15 @@ export class DinooService {
    * Testa a chave, registra o webhook dos avisos e guarda tudo cifrado.
    * Falhou em qualquer passo, nada é salvo.
    */
-  async conectar(baseUrlCru: string, apiKey: string) {
-    const baseUrl = normalizarUrl(baseUrlCru);
-    const key = apiKey.trim();
+  async conectar(baseUrlCru: string | undefined, apiKey: string) {
+    // O "código de conexão" do Dinoo traz endereço e chave num campo só.
+    const codigo = lerCodigoDeConexao(apiKey);
+    if (!codigo && !baseUrlCru?.trim())
+      throw new BadRequestException(
+        'Cole o código de conexão do Dinoo (começa com dnc_).',
+      );
+    const baseUrl = normalizarUrl(codigo?.baseUrl ?? baseUrlCru ?? '');
+    const key = (codigo?.apiKey ?? apiKey).trim();
     const loja = await this.chamar<{ name: string }>(
       { baseUrl, key },
       '/bot/store',
@@ -124,6 +137,46 @@ export class DinooService {
       .sincronizar(this.prisma.tenantId)
       .catch((e: Error) => this.logger.warn(`plano do Dinoo: ${e.message}`));
     return this.paraOPainel();
+  }
+
+  /** O que o convite vindo do Dinoo traz, para a tela mostrar antes de aceitar. */
+  async convite(token: string) {
+    const c = await this.conviteValido(token);
+    return { loja: c.storeName, baseUrl: c.baseUrl };
+  }
+
+  /** Aceita o convite: só alguém logado NESTA empresa liga a integração. */
+  async aceitarConvite(token: string) {
+    const c = await this.conviteValido(token);
+    const usado = await this.prisma.db.conviteDinoo.updateMany({
+      where: { id: c.id, usadoEm: null },
+      data: { usadoEm: new Date() },
+    });
+    if (usado.count === 0)
+      throw new BadRequestException('Este convite já foi usado.');
+    return this.conectar(c.baseUrl, this.crypto.decrypt(c.apiKeyEncrypted));
+  }
+
+  private async conviteValido(token: string) {
+    const c = await this.prisma.db.conviteDinoo.findFirst({
+      where: {
+        tokenHash: createHash('sha256').update(token).digest('hex'),
+      },
+    });
+    // O escopo da empresa já filtra: convite de outra empresa nem aparece.
+    if (!c)
+      throw new ForbiddenException(
+        'Convite não encontrado nesta conta. Entre com o e-mail usado no Dinoo.',
+      );
+    if (c.usadoEm)
+      throw new BadRequestException(
+        'Este convite já foi usado (ou um mais novo foi gerado no Dinoo).',
+      );
+    if (c.expiraEm.getTime() < Date.now())
+      throw new BadRequestException(
+        'Convite vencido. Toque em "Ativar o Bellis" no Dinoo de novo.',
+      );
+    return c;
   }
 
   async atualizar(enabled: boolean) {
