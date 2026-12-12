@@ -562,7 +562,7 @@ export class AiToolsService {
       key: 'dinooFazerPedido',
       name: 'Dinoo: fazer pedido',
       description:
-        'Registra o pedido na loja. ANTES de chamar: (1) consulte o cardápio para ter os ids; (2) para entrega, tenha rua, número, bairro, cidade, UF e CEP e calcule a taxa; (3) mostre ao cliente o resumo com itens, adicionais, taxa, total e forma de pagamento e peça a confirmação. Só chame depois do "sim" do cliente. Depois de criado, mande o código e o link de acompanhamento.',
+        'Registra o pedido na loja. ANTES de chamar: (1) consulte o cardápio para ter os ids; (2) para entrega, tenha rua, número, bairro, cidade, UF e CEP e calcule a taxa; (3) mostre ao cliente o resumo com itens, adicionais, taxa, total e forma de pagamento e peça a confirmação. Só chame depois do "sim" do cliente. Depois de criado, mande o código e o link de acompanhamento; se vier `codigoEntrega`, diga ao cliente que ele informa esse código ao entregador na hora de receber. Pagamento em dinheiro: pergunte se precisa de troco e passe `trocoPara`.',
       parametersSchema: {
         type: 'object',
         properties: {
