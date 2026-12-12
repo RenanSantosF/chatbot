@@ -70,7 +70,11 @@ export interface EstadoDaCobranca {
   /** Epoch ms — até quando a conta tem dias liberados à mão pela plataforma. */
   liberadoAte?: number | null;
   /** Por que a conta pode (ou não) usar o sistema agora. */
-  motivo?: "plataforma" | "liberado" | "assinatura" | "carencia" | "bloqueado";
+  motivo?: "plataforma" | "liberado" | "dinoo" | "assinatura" | "carencia" | "bloqueado";
+  /** Plano do Dinoo que inclui o Bellis, quando a loja assina um combo. */
+  dinooPlano?: string | null;
+  /** Epoch ms — até quando o plano do Dinoo está pago. */
+  dinooIncluidoAte?: number | null;
 }
 
 export interface MeResponse {

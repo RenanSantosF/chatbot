@@ -18,6 +18,8 @@ export type MotivoDoAcesso =
   | 'liberado'
   /** Assinatura em dia no Stripe. */
   | 'assinatura'
+  /** O plano do Dinoo da empresa inclui o Bellis e está em dia. */
+  | 'dinoo'
   /** Pagamento falhou; ainda dentro dos dois dias. */
   | 'carencia'
   | 'bloqueado';
@@ -26,6 +28,7 @@ export interface ContaParaAcesso {
   stripeSubscriptionId: string | null;
   assinaturaVencidaEm: Date | null;
   liberadoAte?: Date | null;
+  dinooIncluidoAte?: Date | null;
 }
 
 export interface DecisaoDeAcesso {
@@ -79,6 +82,10 @@ export function decidirAcesso(
   if (daPlataforma) return livre('plataforma');
   if (liberadoAte !== null && liberadoAte > agora) return livre('liberado');
   if (conta?.stripeSubscriptionId) return livre('assinatura');
+  // Pago no Dinoo (Dinoo + Bellis numa cobrança só). A carência de quem
+  // atrasa é a do Dinoo: ele mantém a data enquanto a loja está em dia.
+  const dinooAte = conta?.dinooIncluidoAte?.getTime() ?? null;
+  if (dinooAte !== null && dinooAte > agora) return livre('dinoo');
 
   if (conta?.assinaturaVencidaEm) {
     const vencida = conta.assinaturaVencidaEm.getTime();

@@ -48,10 +48,12 @@ export class BillingGuard implements CanActivate {
     // que roda antes, já teria barrado.
     if (!request.user) return true;
 
-    const { bloqueado } = await this.billing.status();
+    const { bloqueado, vencidoDesde } = await this.billing.status();
     if (bloqueado) {
       throw new ForbiddenException(
-        'A assinatura desta empresa está vencida. Regularize o pagamento para continuar usando o sistema.',
+        vencidoDesde
+          ? 'A assinatura desta empresa está vencida. Regularize o pagamento para continuar usando o sistema.'
+          : 'Esta empresa ainda não tem uma assinatura ativa. Assine (ou use um plano do Dinoo com Bellis) para continuar.',
       );
     }
     return true;

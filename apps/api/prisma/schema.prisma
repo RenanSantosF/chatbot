@@ -1398,6 +1398,13 @@ model BillingAccount {
   /// Por que foi liberado — só pra quem administra lembrar depois.
   liberadoNota String?
 
+  /// O plano do Dinoo desta empresa inclui o Bellis (Dinoo + Bellis numa
+  /// cobrança só) e está pago até esta data. Quem cobra é o Dinoo; aqui só
+  /// se libera o uso (ver decidirAcesso e DinooService.sincronizarPlano).
+  dinooIncluidoAte DateTime?
+  /// Nome do plano no Dinoo, para a tela de assinatura ("Completo + Bellis").
+  dinooPlano       String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -16,11 +16,20 @@ interface StatusDaAssinatura {
   planLabel: string;
   liberadoAte?: number | null;
   motivo?: string;
+  dinooPlano?: string | null;
+  dinooIncluidoAte?: number | null;
 }
 
 /** A frase de cima do cartão: o que vale agora pra esta empresa. */
 function descricao(status: StatusDaAssinatura): string {
   if (status.motivo === "plataforma") return "Conta da plataforma — uso liberado.";
+  if (status.motivo === "dinoo" && status.dinooIncluidoAte) {
+    const ate = new Date(status.dinooIncluidoAte).toLocaleDateString("pt-BR", {
+      day: "2-digit",
+      month: "long",
+    });
+    return `Incluído no seu plano do Dinoo${status.dinooPlano ? ` (${status.dinooPlano})` : ""}. Renova junto com ele — próximo vencimento em ${ate}.`;
+  }
   if (status.motivo === "liberado" && status.liberadoAte) {
     const ate = new Date(status.liberadoAte).toLocaleDateString("pt-BR", {
       day: "2-digit",
@@ -51,7 +60,11 @@ export function SubscriptionCard() {
   const [indo, setIndo] = useState(false);
 
   useEffect(() => {
-    apiFetch<StatusDaAssinatura>("/billing/status")
+    // Antes de mostrar, relê no Dinoo se o plano de lá inclui o Bellis:
+    // quem acabou de trocar de plano lá não precisa esperar a varredura.
+    apiFetch("/integrations/dinoo/plano", { method: "POST" })
+      .catch(() => null)
+      .then(() => apiFetch<StatusDaAssinatura>("/billing/status"))
       .then(setStatus)
       .catch(() => setStatus(null));
 
@@ -111,10 +124,12 @@ export function SubscriptionCard() {
         <CardDescription>{descricao(status)}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">
+        {status.motivo === "dinoo" && !status.assinaturaAtiva ? null : (
         <Button size="sm" disabled={indo} onClick={() => void (status.assinaturaAtiva ? gerenciar() : assinar())}>
           {indo ? <Spinner className="size-3.5" /> : null}
           {status.assinaturaAtiva ? "Gerenciar assinatura" : "Assinar agora"}
         </Button>
+        )}
         {/* O pacote avulso só existe pra quem já assina (é o cliente do
             Stripe que paga) — ver criarCheckoutExtra na API. */}
         {status.assinaturaAtiva ? (

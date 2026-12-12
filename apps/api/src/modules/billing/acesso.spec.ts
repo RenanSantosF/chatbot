@@ -10,6 +10,24 @@ const conta = (mudanca: object = {}) => ({
 });
 
 describe('decidirAcesso — quem vence quem', () => {
+  it('Bellis incluído no plano do Dinoo e em dia: liberado', () => {
+    const d = decidirAcesso(
+      conta({ dinooIncluidoAte: new Date(agora + 20 * DIA) }),
+      { agora },
+    );
+    expect(d).toEqual(
+      expect.objectContaining({ bloqueado: false, motivo: 'dinoo' }),
+    );
+  });
+
+  it('plano do Dinoo vencido e nunca assinou aqui: bloqueado', () => {
+    const d = decidirAcesso(
+      conta({ dinooIncluidoAte: new Date(agora - DIA) }),
+      { agora },
+    );
+    expect(d.bloqueado).toBe(true);
+  });
+
   it('dono da plataforma: liberado mesmo sem nada', () => {
     const d = decidirAcesso(conta(), { daPlataforma: true, agora });
     expect(d).toEqual(

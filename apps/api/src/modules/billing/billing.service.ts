@@ -155,6 +155,8 @@ export class BillingService {
       return {
         assinaturaAtiva: Boolean(conta.stripeSubscriptionId),
         planLabel: conta.planLabel,
+        dinooPlano: conta.dinooPlano,
+        dinooIncluidoAte: conta.dinooIncluidoAte?.getTime() ?? null,
         ...decidirAcesso(conta, { daPlataforma }),
       };
     } catch (erro) {

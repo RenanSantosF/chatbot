@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
 import { normalizarUrl, urlPublicaDaApi } from './dinoo-assinatura';
+import { DinooPlanoService } from './dinoo-plano.service';
 
 export interface PedidoDinoo {
   type: 'DELIVERY' | 'PICKUP';
@@ -41,6 +42,7 @@ export class DinooService {
   constructor(
     private readonly prisma: TenantPrismaService,
     private readonly crypto: EncryptionService,
+    private readonly plano: DinooPlanoService,
   ) {}
 
   async paraOPainel() {
@@ -117,6 +119,10 @@ export class DinooService {
         data: { tenantId: this.prisma.tenantId, ...dados },
       });
     }
+    // Plano do Dinoo com Bellis incluído libera esta conta na hora.
+    await this.plano
+      .sincronizar(this.prisma.tenantId)
+      .catch((e: Error) => this.logger.warn(`plano do Dinoo: ${e.message}`));
     return this.paraOPainel();
   }
 
@@ -127,6 +133,8 @@ export class DinooService {
 
   async desconectar() {
     await this.prisma.db.dinooIntegration.deleteMany({});
+    // Sem vínculo, o plano de lá não libera mais nada aqui.
+    await this.plano.sincronizar(this.prisma.tenantId);
     return this.paraOPainel();
   }
 

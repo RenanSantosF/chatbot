@@ -75,6 +75,22 @@ export function PagamentoBloqueado({
     return () => clearInterval(timer);
   }, [vindoDoCheckout, router]);
 
+  // Loja que acabou de assinar um plano "+ Bellis" no Dinoo: relê lá
+  // e, se já está incluído, entra sem precisar pagar nada aqui.
+  useEffect(() => {
+    apiFetch<{ incluido?: boolean; ate?: string | null } | null>("/integrations/dinoo/plano", {
+      method: "POST",
+    })
+      .then((plano) => {
+        // Só com a data ainda pela frente: plano em atraso lá também
+        // vem "incluído", e recarregar aqui daria em loop.
+        if (plano?.incluido && plano.ate && new Date(plano.ate).getTime() > Date.now()) {
+          router.refresh();
+        }
+      })
+      .catch(() => undefined);
+  }, [router]);
+
   async function assinar() {
     setIndo(true);
     try {
@@ -130,6 +146,12 @@ export function PagamentoBloqueado({
                     : "Esta conta ainda não tem uma assinatura ativa. Peça para o dono da conta assinar."}
             </p>
           </div>
+          {user.role === "OWNER" ? (
+            <p className="max-w-sm text-xs text-muted-foreground text-pretty">
+              Usa o Dinoo? Os planos do Dinoo com Bellis já incluem este atendente — não precisa
+              assinar aqui.
+            </p>
+          ) : null}
           <div className="flex items-center gap-2">
             {user.role === "OWNER" ? (
               <Button disabled={indo} onClick={() => void assinar()}>
