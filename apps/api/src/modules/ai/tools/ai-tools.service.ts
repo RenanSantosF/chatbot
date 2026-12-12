@@ -110,13 +110,49 @@ export class AiToolsService {
   }
 
   /** Telefone do cliente da conversa: quem pede é quem está falando. */
-  private async telefoneDaConversa(conversationId: string): Promise<{ phone: string; name: string }> {
+  private async telefoneDaConversa(
+    conversationId: string,
+  ): Promise<{ phone: string; name: string }> {
     const c = await this.prisma.db.conversation.findFirst({
       where: { id: conversationId },
       include: { customer: true },
     });
-    if (!c?.customer?.phone) throw new Error('Conversa sem telefone do cliente.');
+    if (!c?.customer?.phone)
+      throw new Error('Conversa sem telefone do cliente.');
     return { phone: c.customer.phone, name: c.customer.name ?? '' };
+  }
+
+  /**
+   * O último 📍 que o cliente mandou nesta conversa, nas últimas 3 horas.
+   * Com ele a entrega vai para a porta certa (e a taxa por distância sai
+   * exata); sem ele, a loja localiza pelo endereço escrito.
+   */
+  private async localizacaoDoCliente(
+    conversationId: string,
+  ): Promise<{ lat: number; lng: number } | undefined> {
+    const m = await this.prisma.db.message.findFirst({
+      where: {
+        conversationId,
+        senderType: 'CUSTOMER',
+        messageType: 'LOCATION',
+        createdAt: { gte: new Date(Date.now() - 3 * 3_600_000) },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { metadata: true },
+    });
+    const meta = (m?.metadata ?? null) as {
+      latitude?: unknown;
+      longitude?: unknown;
+    } | null;
+    const lat = Number(meta?.latitude);
+    const lng = Number(meta?.longitude);
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      (lat === 0 && lng === 0)
+    )
+      return undefined;
+    return { lat, lng };
   }
 
   private readonly registry: BuiltInTool[] = [
@@ -495,7 +531,8 @@ export class AiToolsService {
     {
       key: 'dinooTaxaEntrega',
       name: 'Dinoo: taxa de entrega',
-      description: 'Calcula a taxa e o tempo de entrega para o endereço do cliente.',
+      description:
+        'Calcula a taxa e o tempo de entrega para o endereço do cliente. Se a loja cobra por distância e o endereço não for achado, peça para o cliente mandar a localização (📍 no WhatsApp) e chame de novo: a localização mandada na conversa é usada sozinha.',
       parametersSchema: {
         type: 'object',
         properties: {
@@ -508,15 +545,18 @@ export class AiToolsService {
         },
         required: ['bairro'],
       },
-      execute: async (args) =>
-        this.dinoo.taxaDeEntrega({
-          neighborhood: String(args.bairro ?? ''),
-          street: String(args.rua ?? ''),
-          number: String(args.numero ?? ''),
-          city: String(args.cidade ?? ''),
-          state: String(args.uf ?? ''),
-          zipCode: String(args.cep ?? ''),
-        }),
+      execute: async (args, ctx) =>
+        this.dinoo.taxaDeEntrega(
+          {
+            neighborhood: String(args.bairro ?? ''),
+            street: String(args.rua ?? ''),
+            number: String(args.numero ?? ''),
+            city: String(args.cidade ?? ''),
+            state: String(args.uf ?? ''),
+            zipCode: String(args.cep ?? ''),
+          },
+          await this.localizacaoDoCliente(ctx.conversationId),
+        ),
     },
     {
       key: 'dinooFazerPedido',
@@ -526,17 +566,28 @@ export class AiToolsService {
       parametersSchema: {
         type: 'object',
         properties: {
-          tipo: { type: 'string', enum: ['DELIVERY', 'PICKUP'], description: 'DELIVERY = entrega, PICKUP = retirada na loja' },
+          tipo: {
+            type: 'string',
+            enum: ['DELIVERY', 'PICKUP'],
+            description: 'DELIVERY = entrega, PICKUP = retirada na loja',
+          },
           nome: { type: 'string', description: 'Nome do cliente' },
           itens: {
             type: 'array',
             items: {
               type: 'object',
               properties: {
-                produtoId: { type: 'string', description: 'id do produto, do cardápio' },
+                produtoId: {
+                  type: 'string',
+                  description: 'id do produto, do cardápio',
+                },
                 quantidade: { type: 'integer' },
                 observacao: { type: 'string' },
-                adicionais: { type: 'array', items: { type: 'string' }, description: 'ids das opções de adicionais' },
+                adicionais: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  description: 'ids das opções de adicionais',
+                },
               },
               required: ['produtoId', 'quantidade'],
             },
@@ -554,19 +605,36 @@ export class AiToolsService {
               referencia: { type: 'string' },
             },
           },
-          pagamento: { type: 'string', description: 'Forma de pagamento aceita pela loja, ex.: Pix, Dinheiro, Cartão de crédito' },
-          observacao: { type: 'string', description: 'Troco para quanto, ou outra observação' },
+          pagamento: {
+            type: 'string',
+            description:
+              'Forma de pagamento aceita pela loja, ex.: Pix, Dinheiro, Cartão de crédito',
+          },
+          trocoPara: {
+            type: 'number',
+            description:
+              'Só em dinheiro: com quanto o cliente vai pagar, em reais (ex.: 100). Pergunte se precisa de troco.',
+          },
+          observacao: {
+            type: 'string',
+            description: 'Outra observação do pedido',
+          },
         },
         required: ['tipo', 'itens', 'pagamento'],
       },
       execute: async (args, ctx) => {
         const cliente = await this.telefoneDaConversa(ctx.conversationId);
-        const itens = Array.isArray(args.itens) ? (args.itens as Record<string, unknown>[]) : [];
+        const itens = Array.isArray(args.itens)
+          ? (args.itens as Record<string, unknown>[])
+          : [];
         const e = (args.endereco ?? {}) as Record<string, unknown>;
         const tipo = args.tipo === 'PICKUP' ? 'PICKUP' : 'DELIVERY';
         const pedido: PedidoDinoo = {
           type: tipo,
-          customer: { name: String(args.nome || cliente.name || 'Cliente'), phone: cliente.phone },
+          customer: {
+            name: String(args.nome || cliente.name || 'Cliente'),
+            phone: cliente.phone,
+          },
           items: itens.map((i) => ({
             productId: String(i.produtoId ?? ''),
             quantity: Math.max(1, Number(i.quantidade) || 1),
@@ -590,8 +658,15 @@ export class AiToolsService {
               }
             : {}),
           payment: String(args.pagamento ?? ''),
+          ...(Number(args.trocoPara) > 0
+            ? { changeForCents: Math.round(Number(args.trocoPara) * 100) }
+            : {}),
           ...(args.observacao ? { notes: String(args.observacao) } : {}),
         };
+        if (tipo === 'DELIVERY') {
+          const local = await this.localizacaoDoCliente(ctx.conversationId);
+          if (local) pedido.location = local;
+        }
         return this.dinoo.fazerPedido(pedido);
       },
     },
@@ -728,10 +803,13 @@ export class AiToolsService {
 
     // Ferramentas do Dinoo só existem para quem ligou a integração.
     if (!(await this.dinoo.ligada().catch(() => false))) {
-      for (const key of [...enabledKeys]) if (key.startsWith('dinoo')) enabledKeys.delete(key);
+      for (const key of [...enabledKeys])
+        if (key.startsWith('dinoo')) enabledKeys.delete(key);
     }
 
-    const enabledTools = this.registry.filter((tool) => enabledKeys.has(tool.key));
+    const enabledTools = this.registry.filter((tool) =>
+      enabledKeys.has(tool.key),
+    );
     const escalates = enabledKeys.has('transferToQueue');
     const [queues, rules, collectionFields] = await Promise.all([
       escalates ? this.prisma.db.queue.findMany() : Promise.resolve([]),

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EncryptionService } from '../../common/crypto/encryption.service';
 import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
-import { normalizarUrl } from './dinoo-assinatura';
+import { normalizarUrl, urlPublicaDaApi } from './dinoo-assinatura';
 
 export interface PedidoDinoo {
   type: 'DELIVERY' | 'PICKUP';
@@ -22,7 +22,11 @@ export interface PedidoDinoo {
     zipCode: string;
     reference?: string;
   };
+  /** Ponto que o cliente mandou pelo WhatsApp (📍), quando mandou. */
+  location?: { lat: number; lng: number };
   payment: string;
+  /** Em dinheiro: com quanto o cliente vai pagar, em centavos. */
+  changeForCents?: number;
   notes?: string;
 }
 
@@ -65,7 +69,7 @@ export class DinooService {
         `Não deu para falar com o Dinoo: ${e.message}`,
       );
     });
-    const publica = process.env.API_PUBLIC_URL?.trim().replace(/\/+$/, '');
+    const publica = urlPublicaDaApi(process.env.API_PUBLIC_URL);
     let segredo: string | null = null;
     if (publica) {
       // O número pareado aqui vira o WhatsApp da loja no Dinoo: o pedido do
@@ -80,7 +84,7 @@ export class DinooService {
         {
           method: 'POST',
           body: {
-            url: `${publica}/integrations/dinoo/webhook/${this.prisma.tenantId}`,
+            url: `${publica}/api/integrations/dinoo/webhook/${this.prisma.tenantId}`,
             ...(pareado?.connectedPhone
               ? { whatsappNumber: pareado.connectedPhone }
               : {}),
@@ -154,6 +158,13 @@ export class DinooService {
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
       signal: AbortSignal.timeout(15_000),
+    }).catch((e: Error) => {
+      // "fetch failed" não diz nada para quem está colando o endereço.
+      throw new Error(
+        e.name === 'TimeoutError'
+          ? 'o Dinoo demorou demais para responder. Tente de novo em instantes.'
+          : `não achei o Dinoo em ${c.baseUrl}. Confira o endereço copiado da tela do Dinoo.`,
+      );
     });
     const texto = await res.text();
     let corpo: unknown = null;
@@ -189,10 +200,13 @@ export class DinooService {
     return this.usar<Record<string, unknown>>('/bot/menu');
   }
 
-  taxaDeEntrega(endereco: Record<string, string>) {
+  taxaDeEntrega(
+    endereco: Record<string, string>,
+    location?: { lat: number; lng: number },
+  ) {
     return this.usar<Record<string, unknown>>('/bot/quote', {
       method: 'POST',
-      body: { address: endereco },
+      body: { address: endereco, ...(location ? { location } : {}) },
     });
   }
 

@@ -3,6 +3,7 @@ import {
   assinaturaValida,
   finalDoTelefone,
   normalizarUrl,
+  urlPublicaDaApi,
 } from './dinoo-assinatura';
 
 describe('integração Dinoo', () => {
@@ -27,5 +28,15 @@ describe('integração Dinoo', () => {
     expect(normalizarUrl('http://localhost:3001')).toBe(
       'http://localhost:3001',
     );
+  });
+
+  it('monta o endereço público com esquema e sem /api repetido', () => {
+    expect(urlPublicaDaApi('algo.up.railway.app')).toBe(
+      'https://algo.up.railway.app',
+    );
+    expect(urlPublicaDaApi('https://algo.app/')).toBe('https://algo.app');
+    expect(urlPublicaDaApi('https://algo.app/api/')).toBe('https://algo.app');
+    expect(urlPublicaDaApi('  ')).toBeNull();
+    expect(urlPublicaDaApi(undefined)).toBeNull();
   });
 });

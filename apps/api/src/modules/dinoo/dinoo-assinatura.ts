@@ -26,3 +26,17 @@ export function normalizarUrl(url: string): string {
   const limpa = url.trim().replace(/\/+$/, '');
   return /^https?:\/\//i.test(limpa) ? limpa : `https://${limpa}`;
 }
+
+/**
+ * Endereço público desta API, com o esquema e sem barra no fim. Só o
+ * domínio mora em `API_PUBLIC_URL`; o `/api` do prefixo global é posto por
+ * quem monta a rota (ver EvolutionService.urlDoWebhook, mesmo cuidado).
+ */
+export function urlPublicaDaApi(bruto: string | undefined): string | null {
+  const limpo = bruto
+    ?.trim()
+    .replace(/\/+$/, '')
+    .replace(/\/api$/i, '');
+  if (!limpo) return null;
+  return /^https?:\/\//i.test(limpo) ? limpo : `https://${limpo}`;
+}
