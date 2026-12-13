@@ -21,6 +21,19 @@ export class ErroDoDinoo extends Error {
   }
 }
 
+/** Como o Dinoo descreve um pedido para o robô (/bot/orders). */
+export interface PedidoResumido {
+  id: string;
+  codigo: string;
+  status: string;
+  tipo: string;
+  total: string;
+  feitoEm: string;
+  agendadoPara?: string;
+  itens: string[];
+  acompanhar: string;
+}
+
 export interface PedidoDinoo {
   type: 'DELIVERY' | 'PICKUP';
   customer: { name: string; phone: string };
@@ -352,5 +365,35 @@ export class DinooService {
     return this.usar<Record<string, unknown>[]>(
       `/bot/orders?phone=${encodeURIComponent(telefone)}`,
     );
+  }
+
+  /**
+   * Pedidos do cliente desta conversa, para o painel do atendente: quem
+   * responde "cadê meu pedido?" vê o status sem abrir o Dinoo. Sem
+   * integração, ou com o Dinoo fora, volta `ligada: false` e a seção some.
+   */
+  async pedidosDaConversa(conversationId: string): Promise<{
+    ligada: boolean;
+    pedidos: PedidoResumido[];
+  }> {
+    const c = await this.credenciais();
+    if (!c) return { ligada: false, pedidos: [] };
+    const conversa = await this.prisma.db.conversation
+      .findFirst({
+        where: { id: conversationId },
+        select: { customer: { select: { phone: true } } },
+      })
+      .catch(() => null);
+    const telefone = conversa?.customer?.phone;
+    if (!telefone) return { ligada: true, pedidos: [] };
+    try {
+      const pedidos = await this.chamar<PedidoResumido[]>(
+        c,
+        `/bot/orders?phone=${encodeURIComponent(telefone)}`,
+      );
+      return { ligada: true, pedidos };
+    } catch {
+      return { ligada: false, pedidos: [] };
+    }
   }
 }

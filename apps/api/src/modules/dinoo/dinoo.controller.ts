@@ -41,6 +41,12 @@ export class DinooController {
     return this.dinoo.paraOPainel();
   }
 
+  /** Pedidos do cliente da conversa, para o painel do atendimento. */
+  @Get('pedidos')
+  pedidosDaConversa(@Query('conversa') conversa: string) {
+    return this.dinoo.pedidosDaConversa(conversa ?? '');
+  }
+
   /** Convite vindo do "Ativar o Bellis" do Dinoo (conta que já existia). */
   @Get('convite')
   @BillingExempt()

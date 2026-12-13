@@ -22,6 +22,7 @@ import { abrirGaleria } from "@/lib/galeria";
 import { ApagarConversa } from "./apagar-conversa";
 import { CustomerNotes } from "./customer-notes";
 import { TasksSection } from "./tasks-section";
+import { PedidosDinoo } from "./pedidos-dinoo";
 
 /** "há 12 min", "há 3 h", "há 2 dias" — o tempo de espera de relance. */
 function ha(iso: string): string {
@@ -266,6 +267,8 @@ export function CustomerPanel({ conversation }: { conversation: ConversationDeta
           </div>
         </Section>
       ) : null}
+
+      <PedidosDinoo key={`dinoo-${conversation.id}`} conversationId={conversation.id} />
 
       <TasksSection key={conversation.id} conversationId={conversation.id} />
 
