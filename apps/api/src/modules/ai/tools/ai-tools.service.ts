@@ -532,7 +532,7 @@ export class AiToolsService {
       key: 'dinooTaxaEntrega',
       name: 'Dinoo: taxa de entrega',
       description:
-        'Calcula a taxa e o tempo de entrega para o endereço do cliente. Se a loja cobra por distância e o endereço não for achado, peça para o cliente mandar a localização (📍 no WhatsApp) e chame de novo: a localização mandada na conversa é usada sozinha.',
+        'Calcula a taxa e o tempo de entrega para o endereço do cliente. Basta o bairro (com rua e número fica mais preciso); cidade e UF, se o cliente não disser, são as da loja; CEP não precisa. Se o endereço não for achado, peça para o cliente mandar a localização (📍 no WhatsApp) e chame de novo: a localização mandada na conversa é usada sozinha.',
       parametersSchema: {
         type: 'object',
         properties: {
@@ -562,7 +562,7 @@ export class AiToolsService {
       key: 'dinooFazerPedido',
       name: 'Dinoo: fazer pedido',
       description:
-        'Registra o pedido na loja. ANTES de chamar: (1) consulte o cardápio para ter os ids; (2) para entrega, tenha rua, número, bairro, cidade, UF e CEP e calcule a taxa; (3) mostre ao cliente o resumo com itens, adicionais, taxa, total e forma de pagamento e peça a confirmação. Só chame depois do "sim" do cliente. Depois de criado, mande o código e o link de acompanhamento; se vier `codigoEntrega`, diga ao cliente que ele informa esse código ao entregador na hora de receber. Pagamento em dinheiro: pergunte se precisa de troco e passe `trocoPara`. Se o cliente quiser para mais tarde (ou a loja estiver fechada e aceitar agendamento), passe `agendarPara` e confirme o dia e a hora com ele.',
+        'Registra o pedido na loja. ANTES de chamar: (1) consulte o cardápio para ter os ids; (2) para entrega, chame antes "Dinoo: dados do cliente": se ele já tiver endereço, pergunte se é para entregar no mesmo (diga rua e número) em vez de pedir tudo de novo; endereço novo precisa de rua, número (ou S/N) e bairro, mais complemento e ponto de referência se houver; cidade e UF só se for outra cidade; NÃO peça CEP. Se o endereço for novo (ou o salvo estiver com temLocalizacao=false), peça com gentileza que ele mande a localização (📍 no WhatsApp) para o entregador achar fácil; se ele não puder, siga sem. Calcule a taxa; (3) mostre ao cliente o resumo com itens, adicionais, taxa, total e forma de pagamento e peça a confirmação. Só chame depois do "sim" do cliente. Depois de criado, mande o código e o link de acompanhamento; se vier `codigoEntrega`, diga ao cliente que ele informa esse código ao entregador na hora de receber. Pagamento em dinheiro: pergunte se precisa de troco e passe `trocoPara`. Se o cliente quiser para mais tarde (ou a loja estiver fechada e aceitar agendamento), passe `agendarPara` e confirme o dia e a hora com ele.',
       parametersSchema: {
         type: 'object',
         properties: {
@@ -571,7 +571,11 @@ export class AiToolsService {
             enum: ['DELIVERY', 'PICKUP'],
             description: 'DELIVERY = entrega, PICKUP = retirada na loja',
           },
-          nome: { type: 'string', description: 'Nome do cliente' },
+          nome: {
+            type: 'string',
+            description:
+              'Nome do cliente. Se "Dinoo: dados do cliente" trouxe o nome, use-o; senão pergunte.',
+          },
           itens: {
             type: 'array',
             items: {
@@ -657,7 +661,7 @@ export class AiToolsService {
                   neighborhood: String(e.bairro ?? ''),
                   city: String(e.cidade ?? ''),
                   state: String(e.uf ?? ''),
-                  zipCode: String(e.cep ?? '').replace(/\D/g, '') || '00000000',
+                  zipCode: String(e.cep ?? '').replace(/\D/g, ''),
                   reference: e.referencia ? String(e.referencia) : undefined,
                 },
               }
@@ -676,6 +680,17 @@ export class AiToolsService {
           if (local) pedido.location = local;
         }
         return this.dinoo.fazerPedido(pedido);
+      },
+    },
+    {
+      key: 'dinooCliente',
+      name: 'Dinoo: dados do cliente',
+      description:
+        'Nome e endereços que o cliente desta conversa já usou na loja (temLocalizacao diz se o ponto no mapa já está marcado). Use no começo de um pedido de entrega para oferecer o mesmo endereço e não perguntar o nome de novo.',
+      parametersSchema: { type: 'object', properties: {} },
+      execute: async (_args, ctx) => {
+        const cliente = await this.telefoneDaConversa(ctx.conversationId);
+        return this.dinoo.clienteDoTelefone(cliente.phone);
       },
     },
     {

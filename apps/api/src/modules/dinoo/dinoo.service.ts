@@ -48,9 +48,10 @@ export interface PedidoDinoo {
     number: string;
     complement?: string;
     neighborhood: string;
-    city: string;
-    state: string;
-    zipCode: string;
+    /** Vazios: o Dinoo usa a cidade e a UF da loja; CEP pode faltar. */
+    city?: string;
+    state?: string;
+    zipCode?: string;
     reference?: string;
   };
   /** Ponto que o cliente mandou pelo WhatsApp (📍), quando mandou. */
@@ -280,8 +281,12 @@ export class DinooService {
         corpo && typeof corpo === 'object' && 'message' in corpo
           ? corpo.message
           : `erro ${res.status}`;
+      // A validação do Dinoo prefixa o campo ("address.Falta o número"): a
+      // IA repassaria o prefixo ao cliente.
+      const semCampo = (m: unknown) =>
+        String(m).replace(/^(?:[a-zA-Z]+\.)+(?=[A-ZÀ-Ú])/, '');
       throw new ErroDoDinoo(
-        Array.isArray(msg) ? msg.join('; ') : String(msg),
+        Array.isArray(msg) ? msg.map(semCampo).join('; ') : semCampo(msg),
         res.status,
       );
     }
@@ -367,6 +372,13 @@ export class DinooService {
       method: 'POST',
       body: { phone: telefone },
     });
+  }
+
+  /** Nome e endereços que o cliente já usou na loja. */
+  clienteDoTelefone(telefone: string) {
+    return this.usar<Record<string, unknown>>(
+      `/bot/customer?phone=${encodeURIComponent(telefone)}`,
+    );
   }
 
   pedidosDoTelefone(telefone: string) {
