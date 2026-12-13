@@ -46,6 +46,8 @@ export interface PedidoDinoo {
   /** Em dinheiro: com quanto o cliente vai pagar, em centavos. */
   changeForCents?: number;
   notes?: string;
+  /** "AAAA-MM-DD HH:MM" no relógio da loja; ausente é para agora. */
+  scheduledLocal?: string;
 }
 
 /**

@@ -562,7 +562,7 @@ export class AiToolsService {
       key: 'dinooFazerPedido',
       name: 'Dinoo: fazer pedido',
       description:
-        'Registra o pedido na loja. ANTES de chamar: (1) consulte o cardápio para ter os ids; (2) para entrega, tenha rua, número, bairro, cidade, UF e CEP e calcule a taxa; (3) mostre ao cliente o resumo com itens, adicionais, taxa, total e forma de pagamento e peça a confirmação. Só chame depois do "sim" do cliente. Depois de criado, mande o código e o link de acompanhamento; se vier `codigoEntrega`, diga ao cliente que ele informa esse código ao entregador na hora de receber. Pagamento em dinheiro: pergunte se precisa de troco e passe `trocoPara`.',
+        'Registra o pedido na loja. ANTES de chamar: (1) consulte o cardápio para ter os ids; (2) para entrega, tenha rua, número, bairro, cidade, UF e CEP e calcule a taxa; (3) mostre ao cliente o resumo com itens, adicionais, taxa, total e forma de pagamento e peça a confirmação. Só chame depois do "sim" do cliente. Depois de criado, mande o código e o link de acompanhamento; se vier `codigoEntrega`, diga ao cliente que ele informa esse código ao entregador na hora de receber. Pagamento em dinheiro: pergunte se precisa de troco e passe `trocoPara`. Se o cliente quiser para mais tarde (ou a loja estiver fechada e aceitar agendamento), passe `agendarPara` e confirme o dia e a hora com ele.',
       parametersSchema: {
         type: 'object',
         properties: {
@@ -619,6 +619,11 @@ export class AiToolsService {
             type: 'string',
             description: 'Outra observação do pedido',
           },
+          agendarPara: {
+            type: 'string',
+            description:
+              'Só para pedido agendado: dia e hora no relógio da loja, no formato AAAA-MM-DD HH:MM (ex.: 2026-12-13 20:30). Sem isso o pedido é para agora.',
+          },
         },
         required: ['tipo', 'itens', 'pagamento'],
       },
@@ -662,6 +667,9 @@ export class AiToolsService {
             ? { changeForCents: Math.round(Number(args.trocoPara) * 100) }
             : {}),
           ...(args.observacao ? { notes: String(args.observacao) } : {}),
+          ...(typeof args.agendarPara === 'string' && args.agendarPara.trim()
+            ? { scheduledLocal: args.agendarPara.trim().replace('T', ' ') }
+            : {}),
         };
         if (tipo === 'DELIVERY') {
           const local = await this.localizacaoDoCliente(ctx.conversationId);
