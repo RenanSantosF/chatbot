@@ -65,6 +65,9 @@ model Tenant {
   comoConheceu        String?
   /// O "outro" por extenso, quando a opção escolhida foi essa.
   comoConheceuDetalhe String?
+  /// Quantas conversas chegam por dia no WhatsApp (ate-20, 20-100, 100+):
+  /// o tamanho do lead, respondido no cadastro.
+  conversasPorDia     String?
   /// Os parâmetros de campanha (utm_*) com que a pessoa chegou na landing.
   utm                 Json?
   /// O visitante anônimo que virou esta conta — liga o funil de antes do

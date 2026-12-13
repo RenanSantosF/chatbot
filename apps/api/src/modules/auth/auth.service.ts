@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -69,41 +73,48 @@ export class AuthService {
     // Tenant e usuário nascem juntos ou não nascem: sem isso, uma falha na
     // criação do usuário (ex: corrida de e-mail duplicado) deixaria um
     // tenant órfão, sem nenhum OWNER, no banco.
-    const { tenant, user } = await this.prisma.client.$transaction(async (tx) => {
-      const tenant = await tx.tenant.create({
-        data: {
-          name: dto.companyName,
-          slug,
-          timezone: dto.timezone ?? 'America/Sao_Paulo',
-          status: 'TRIAL',
-          // De onde veio — pro painel da plataforma saber onde investir.
-          comoConheceu: dto.comoConheceu ?? null,
-          comoConheceuDetalhe:
-            dto.comoConheceu === 'outro'
-              ? dto.comoConheceuDetalhe?.trim() || null
-              : null,
-          utm: utmLimpo(dto.utm),
-          visitante: dto.visitante ?? null,
-        },
-      });
+    const { tenant, user } = await this.prisma.client.$transaction(
+      async (tx) => {
+        const tenant = await tx.tenant.create({
+          data: {
+            name: dto.companyName,
+            slug,
+            timezone: dto.timezone ?? 'America/Sao_Paulo',
+            status: 'TRIAL',
+            // De onde veio — pro painel da plataforma saber onde investir.
+            comoConheceu: dto.comoConheceu ?? null,
+            conversasPorDia: dto.conversasPorDia ?? null,
+            comoConheceuDetalhe:
+              dto.comoConheceu === 'outro'
+                ? dto.comoConheceuDetalhe?.trim() || null
+                : null,
+            utm: utmLimpo(dto.utm),
+            visitante: dto.visitante ?? null,
+          },
+        });
 
-      const user = await tx.user.create({
-        data: {
-          tenantId: tenant.id,
-          name: dto.ownerName,
-          email: dto.email,
-          passwordHash,
-          role: 'OWNER',
-          status: 'ACTIVE',
-        },
-      });
+        const user = await tx.user.create({
+          data: {
+            tenantId: tenant.id,
+            name: dto.ownerName,
+            email: dto.email,
+            passwordHash,
+            role: 'OWNER',
+            status: 'ACTIVE',
+          },
+        });
 
-      await tx.aiSettings.create({ data: { tenantId: tenant.id } });
+        await tx.aiSettings.create({ data: { tenantId: tenant.id } });
 
-      return { tenant, user };
+        return { tenant, user };
+      },
+    );
+
+    const accessToken = this.issueToken({
+      sub: user.id,
+      tenantId: tenant.id,
+      role: user.role,
     });
-
-    const accessToken = this.issueToken({ sub: user.id, tenantId: tenant.id, role: user.role });
 
     await this.eventos.registrar('conta_criada', {
       tenantId: tenant.id,
@@ -115,7 +126,12 @@ export class AuthService {
 
     return {
       accessToken,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
     };
   }
@@ -134,7 +150,10 @@ export class AuthService {
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
 
-    const passwordMatches = await bcrypt.compare(dto.password, user.passwordHash);
+    const passwordMatches = await bcrypt.compare(
+      dto.password,
+      user.passwordHash,
+    );
     if (!passwordMatches) {
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
@@ -143,12 +162,25 @@ export class AuthService {
       throw new UnauthorizedException('A conta desta empresa está suspensa.');
     }
 
-    const accessToken = this.issueToken({ sub: user.id, tenantId: user.tenantId, role: user.role });
+    const accessToken = this.issueToken({
+      sub: user.id,
+      tenantId: user.tenantId,
+      role: user.role,
+    });
 
     return {
       accessToken,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
-      tenant: { id: user.tenant.id, name: user.tenant.name, slug: user.tenant.slug },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      tenant: {
+        id: user.tenant.id,
+        name: user.tenant.name,
+        slug: user.tenant.slug,
+      },
     };
   }
 }

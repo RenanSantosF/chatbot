@@ -94,12 +94,15 @@ interface Relatorio {
   }[];
 }
 
+const VOLUME: Record<string, string> = { "ate-20": "até 20", "20-100": "20–100", "100+": "100+" };
+
 interface Conta {
   id: string;
   nome: string;
   criadaEm: string;
   dono: { nome: string; email: string } | null;
   origem: string | null;
+  conversasPorDia: string | null;
   cobranca: SituacaoDaCobranca;
   liberadoAte: string | null;
   liberadoNota: string | null;
@@ -754,6 +757,9 @@ function Contas() {
                       <p className="text-xs text-muted-foreground">
                         {conta.dono?.email ?? "sem dono"}
                         {conta.origem ? ` · ${conta.origem}` : ""}
+                        {conta.conversasPorDia
+                          ? ` · ${VOLUME[conta.conversasPorDia] ?? conta.conversasPorDia} conversas/dia`
+                          : ""}
                       </p>
                     </td>
                     <td className="py-2.5 pr-3">

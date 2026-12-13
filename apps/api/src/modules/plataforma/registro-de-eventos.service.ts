@@ -52,6 +52,8 @@ export function utmLimpo(utm?: Record<string, string>) {
     'utm_campaign',
     'utm_content',
     'utm_term',
+    'gclid',
+    'fbclid',
   ]) {
     const valor = utm[chave];
     if (typeof valor === 'string' && valor) limpo[chave] = valor.slice(0, 80);

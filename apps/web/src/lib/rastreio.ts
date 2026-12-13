@@ -15,7 +15,8 @@
 // no navegador (tour visto, avisos vistos, dica da correção).
 const CHAVE_DO_VISITANTE = "inteliwa-visitante";
 const CHAVE_DA_CAMPANHA = "inteliwa-utm";
-const CAMPOS_DE_CAMPANHA = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+// gclid/fbclid: o Google e a Meta marcam o clique no anúncio mesmo sem utm.
+const CAMPOS_DE_CAMPANHA = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "fbclid"];
 
 export type PassoDoVisitante = "landing_visita" | "landing_cta" | "cadastro_aberto";
 

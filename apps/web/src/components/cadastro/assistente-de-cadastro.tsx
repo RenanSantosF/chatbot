@@ -58,6 +58,7 @@ const PASSOS = [
   "empresa",
   "email",
   "senha",
+  "volume",
   "origem",
   "revisao",
 ] as const;
@@ -79,6 +80,13 @@ const ORIGENS = [
   { valor: "outro", rotulo: "Outro lugar" },
 ];
 
+/** Quantas conversas por dia: o tamanho do atendimento, em um clique. */
+const VOLUMES = [
+  { valor: "ate-20", rotulo: "Até 20" },
+  { valor: "20-100", rotulo: "20 a 100" },
+  { valor: "100+", rotulo: "Mais de 100" },
+];
+
 /** O que a prévia está mostrando, dito em uma linha embaixo dela. */
 const LEGENDA: Record<Passo, string> = {
   inicio: "É assim que seus clientes vão ser atendidos.",
@@ -86,6 +94,7 @@ const LEGENDA: Record<Passo, string> = {
   empresa: "A assistente já se apresenta com o nome da sua empresa.",
   email: "Um só número de WhatsApp para a equipe inteira.",
   senha: "A IA anota o pedido e passa para a equipe na hora certa.",
+  volume: "Responde na hora, seja uma conversa ou cem.",
   origem: "Atendimento 24 horas, sem ninguém de plantão.",
   revisao: "Pronto. É só conectar o WhatsApp depois do pagamento.",
 };
@@ -105,6 +114,7 @@ interface Dados {
   password: string;
   comoConheceu: string | null;
   comoConheceuDetalhe: string;
+  conversasPorDia: string | null;
 }
 
 export function AssistenteDeCadastro() {
@@ -118,6 +128,7 @@ export function AssistenteDeCadastro() {
     password: "",
     comoConheceu: null,
     comoConheceuDetalhe: "",
+    conversasPorDia: null,
   });
   const [erro, setErro] = useState<string | null>(null);
   // O campo balança por meio segundo a cada resposta recusada. Por
@@ -227,6 +238,11 @@ export function AssistenteDeCadastro() {
     irPara(indice + 1);
   }
 
+  function escolherVolume(valor: string) {
+    mudar("conversasPorDia", valor);
+    trocaRef.current = setTimeout(() => irPara(PASSOS.indexOf("origem")), 380);
+  }
+
   function escolherOrigem(valor: string) {
     const nova = dados.comoConheceu === valor ? null : valor;
     mudar("comoConheceu", nova);
@@ -264,6 +280,7 @@ export function AssistenteDeCadastro() {
           email: dados.email.trim(),
           password: dados.password,
           ...(dados.comoConheceu ? { comoConheceu: dados.comoConheceu } : {}),
+          ...(dados.conversasPorDia ? { conversasPorDia: dados.conversasPorDia } : {}),
           ...(dados.comoConheceu === "outro" && dados.comoConheceuDetalhe.trim()
             ? { comoConheceuDetalhe: dados.comoConheceuDetalhe.trim() }
             : {}),
@@ -558,6 +575,40 @@ export function AssistenteDeCadastro() {
                     </div>
                   </div>
                   <Acoes indice={indice} onVoltar={() => irPara(indice - 1)} />
+                </form>
+              ) : null}
+
+              {passo === "volume" ? (
+                <form onSubmit={avancar} className="flex flex-col gap-10">
+                  <Cabecalho
+                    indice={indice}
+                    titulo="Quantas conversas chegam por dia no seu WhatsApp?"
+                    apoio="Uma ideia já serve."
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    {VOLUMES.map((v, i) => (
+                      <button
+                        key={v.valor}
+                        type="button"
+                        aria-pressed={dados.conversasPorDia === v.valor}
+                        onClick={() => escolherVolume(v.valor)}
+                        className={cn(
+                          "cadastro-depois rounded-xl border px-3 py-3 text-sm font-medium transition-all duration-200 hover:-translate-y-0.5",
+                          dados.conversasPorDia === v.valor
+                            ? "border-neutral-950 bg-neutral-950 text-white shadow-lg"
+                            : "border-neutral-200 hover:border-neutral-950",
+                        )}
+                        style={{ "--i": i * 0.5 } as React.CSSProperties}
+                      >
+                        {v.rotulo}
+                      </button>
+                    ))}
+                  </div>
+                  <Acoes
+                    indice={indice}
+                    rotulo={dados.conversasPorDia ? "Continuar" : "Pular"}
+                    onVoltar={() => irPara(indice - 1)}
+                  />
                 </form>
               ) : null}
 

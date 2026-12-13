@@ -34,13 +34,29 @@ export class RegisterDto {
 
   /** Onde conheceu a plataforma (ver ORIGENS no painel da plataforma). Opcional. */
   @IsOptional()
-  @IsIn(['instagram', 'indicacao', 'google', 'youtube', 'tiktok', 'facebook', 'whatsapp', 'outro'])
+  @IsIn([
+    'instagram',
+    'indicacao',
+    'google',
+    'youtube',
+    'tiktok',
+    'facebook',
+    'whatsapp',
+    'outro',
+  ])
   comoConheceu?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(120)
   comoConheceuDetalhe?: string;
+
+  /** Quantas conversas chegam por dia no WhatsApp. Qualifica o lead. */
+  @IsOptional()
+  @IsIn(['ate-20', '20-100', '100+'], {
+    message: 'Volume de conversas inválido.',
+  })
+  conversasPorDia?: string;
 
   /** Os utm_* com que a pessoa chegou na landing, guardados no navegador. */
   @IsOptional()

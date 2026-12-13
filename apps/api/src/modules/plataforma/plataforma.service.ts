@@ -367,11 +367,22 @@ export class PlataformaService {
       porOrigem.set(chave, linha);
 
       const utm = (conta.utm ?? {}) as Record<string, unknown>;
-      const fonte = typeof utm.utm_source === 'string' ? utm.utm_source : null;
+      // Sem utm_source, o clique do anúncio ainda diz de onde veio.
+      const fonte =
+        typeof utm.utm_source === 'string'
+          ? utm.utm_source
+          : utm.gclid
+            ? 'google'
+            : utm.fbclid
+              ? 'facebook'
+              : null;
       if (fonte) {
         const campanha =
           typeof utm.utm_campaign === 'string' ? ` · ${utm.utm_campaign}` : '';
-        const nome = `${fonte}${campanha}`;
+        // O criativo: é o que diz qual anúncio trouxe quem assinou.
+        const anuncio =
+          typeof utm.utm_content === 'string' ? ` · ${utm.utm_content}` : '';
+        const nome = `${fonte}${campanha}${anuncio}`;
         const c = porCampanha.get(nome) ?? { contas: 0, assinaram: 0 };
         c.contas += 1;
         if (jaAssinou(conta.billing)) c.assinaram += 1;
@@ -476,6 +487,7 @@ export class PlataformaService {
         name: true,
         createdAt: true,
         comoConheceu: true,
+        conversasPorDia: true,
         billing: {
           select: {
             stripeSubscriptionId: true,
@@ -521,6 +533,7 @@ export class PlataformaService {
         origem: t.comoConheceu
           ? (ORIGENS[t.comoConheceu] ?? t.comoConheceu)
           : null,
+        conversasPorDia: t.conversasPorDia,
         cobranca: situacaoDaCobranca(t.billing, {
           daPlataforma: daPlataforma.has(t.id),
         }),
