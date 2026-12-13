@@ -19,6 +19,7 @@ import { AiProviderModule } from './providers/ai-provider.module';
 import { DinooModule } from '../dinoo/dinoo.module';
 import { AiToolsController } from './tools/ai-tools.controller';
 import { AiToolsService } from './tools/ai-tools.service';
+import { DinooSaudeController } from './dinoo-saude.controller';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { AiToolsService } from './tools/ai-tools.service';
     AiInstructionsController,
     AiTestController,
     AiToolsController,
+    DinooSaudeController,
   ],
   providers: [
     AiContextBuilder,

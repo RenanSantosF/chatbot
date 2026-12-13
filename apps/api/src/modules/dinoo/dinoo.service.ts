@@ -11,6 +11,16 @@ import { normalizarUrl, urlPublicaDaApi } from './dinoo-assinatura';
 import { DinooPlanoService } from './dinoo-plano.service';
 import { lerCodigoDeConexao } from './dinoo-parceiro';
 
+/** Erro do Dinoo com o status HTTP: 401/403 é chave velha, o resto é falha. */
+export class ErroDoDinoo extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export interface PedidoDinoo {
   type: 'DELIVERY' | 'PICKUP';
   customer: { name: string; phone: string };
@@ -80,6 +90,10 @@ export class DinooService {
       { baseUrl, key },
       '/bot/store',
     ).catch((e: Error) => {
+      if (e instanceof ErroDoDinoo && (e.status === 401 || e.status === 403))
+        throw new BadRequestException(
+          'O Dinoo recusou este código: ele já foi trocado por um mais novo. No Dinoo, toque em "Gerar código novo" e cole o código que aparecer.',
+        );
       throw new BadRequestException(
         `Não deu para falar com o Dinoo: ${e.message}`,
       );
@@ -235,13 +249,67 @@ export class DinooService {
       corpo = texto;
     }
     if (!res.ok) {
+      // Chave recusada: alguém gerou um código novo no Dinoo e este ficou
+      // velho. A mensagem vai para a IA (que fala com o cliente) e para a
+      // tela; "Chave da integração inválida" não ajuda nenhuma das duas.
+      if (res.status === 401 || res.status === 403) {
+        this.logger.warn(
+          `Dinoo recusou a chave da empresa ${this.prisma.tenantId} (${caminho}).`,
+        );
+        throw new ErroDoDinoo(
+          'o sistema de pedidos da loja está fora do ar agora. Peça desculpas ao cliente e diga que um atendente vai continuar o pedido.',
+          res.status,
+        );
+      }
       const msg =
         corpo && typeof corpo === 'object' && 'message' in corpo
           ? corpo.message
           : `erro ${res.status}`;
-      throw new Error(Array.isArray(msg) ? msg.join('; ') : String(msg));
+      throw new ErroDoDinoo(
+        Array.isArray(msg) ? msg.join('; ') : String(msg),
+        res.status,
+      );
     }
     return corpo as T;
+  }
+
+  /**
+   * Fala com o Dinoo de verdade, como a IA faria: loja e cardápio. É o que
+   * a tela de saúde da integração mostra — "ligada" no banco não quer dizer
+   * que a chave ainda vale.
+   */
+  async testar(): Promise<{
+    ok: boolean;
+    erro?: 'desligada' | 'chave' | 'fora';
+    detalhe?: string;
+    loja?: string;
+    aberta?: boolean;
+    produtos?: number;
+  }> {
+    const c = await this.credenciais();
+    if (!c) return { ok: false, erro: 'desligada' };
+    try {
+      const [loja, menu] = await Promise.all([
+        this.chamar<{ name: string; isOpenNow: boolean }>(c, '/bot/store'),
+        this.chamar<{ categorias: { produtos: unknown[] }[] }>(c, '/bot/menu'),
+      ]);
+      return {
+        ok: true,
+        loja: loja.name,
+        aberta: loja.isOpenNow,
+        produtos: menu.categorias.reduce(
+          (n, cat) => n + cat.produtos.length,
+          0,
+        ),
+      };
+    } catch (e) {
+      const status = e instanceof ErroDoDinoo ? e.status : 0;
+      return {
+        ok: false,
+        erro: status === 401 || status === 403 ? 'chave' : 'fora',
+        detalhe: (e as Error).message,
+      };
+    }
   }
 
   private async usar<T>(
