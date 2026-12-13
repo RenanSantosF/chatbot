@@ -35,6 +35,7 @@ import { WhatsappModule } from './modules/whatsapp/whatsapp.module';
 import { WhatsappWebhookModule } from './modules/whatsapp/whatsapp-webhook.module';
 import { DinooModule } from './modules/dinoo/dinoo.module';
 import { DinooParceiroModule } from './modules/dinoo/dinoo-parceiro.module';
+import { DinooCodigoModule } from './modules/dinoo/dinoo-codigo.module';
 import { DinooWebhookModule } from './modules/dinoo/dinoo-webhook.module';
 
 import { StorageModule } from './modules/storage/storage.module';
@@ -73,6 +74,7 @@ import { AvisosModule } from './modules/avisos/avisos.module';
     ConversationsModule,
     DinooModule,
     DinooParceiroModule,
+    DinooCodigoModule,
     DinooWebhookModule,
     CollectionModule,
     InboxSettingsModule,

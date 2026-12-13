@@ -1,3 +1,4 @@
+import { ehCodigoDoDinoo } from '../../../dinoo/codigo-do-dinoo';
 import {
   Body,
   Controller,
@@ -530,6 +531,9 @@ export class EvolutionWebhookController {
       const citacao = citacaoDaMensagem(traduzida, chave.remoteJid, telefone);
 
       if (chave.fromMe) {
+        // Código de confirmação do Dinoo saindo deste aparelho: não vira
+        // conversa no painel (ver modules/dinoo/codigo-do-dinoo).
+        if (ehCodigoDoDinoo(traduzida.content)) continue;
         await this.conversations.recordOutboundEcho({
           customerPhone: telefone,
           content: traduzida.content,
