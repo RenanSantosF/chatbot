@@ -30,6 +30,14 @@ import {
   DinooNumeroService,
   numeroDoWuid,
 } from '../../../dinoo/dinoo-numero.service';
+import { DinooService } from '../../../dinoo/dinoo.service';
+
+/** "SAIR", "parar", "Pare!": não quer mais promoção da loja (Dinoo). */
+export function pedeParaSair(texto: string | null | undefined): boolean {
+  return /^\s*(sair|parar|pare|stop|descadastrar)\s*[.!]*\s*$/i.test(
+    texto ?? '',
+  );
+}
 import { EvolutionService } from './evolution.service';
 import { WhatsappMediaService } from '../../whatsapp-media.service';
 import { mensagemGuardada } from './mensagem-guardada';
@@ -89,6 +97,7 @@ export class EvolutionWebhookController {
     private readonly evolution: EvolutionCanal,
     private readonly sessao: EvolutionService,
     private readonly dinooNumero: DinooNumeroService,
+    private readonly dinoo: DinooService,
   ) {}
 
   /**
@@ -557,6 +566,27 @@ export class EvolutionWebhookController {
       const nome = destino.grupo
         ? await this.nomeDoGrupo(config.tenantId, chave.remoteJid)
         : (dados.pushName ?? telefone);
+
+      /*
+       * SAIR de quem recebeu promoção da loja pelo Dinoo. Responde sem a IA
+       * (que não sabe da lista) e não abre atendimento: é um pedido para
+       * parar, não uma conversa.
+       */
+      if (
+        !destino.grupo &&
+        pedeParaSair(traduzida.content) &&
+        (await this.dinoo.ligada().catch(() => false))
+      ) {
+        const r = await this.dinoo.sairDasPromocoes(telefone).catch(() => null);
+        if (r?.ok) {
+          await this.conversations.avisarClientePorTelefone(
+            telefone,
+            'Pronto! Você não recebe mais promoções por aqui. Os avisos dos seus pedidos continuam.',
+            dados.pushName,
+          );
+          continue;
+        }
+      }
 
       await this.conversations.receiveInbound({
         customerPhone: telefone,

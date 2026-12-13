@@ -79,6 +79,7 @@ function montar() {
     evolution as never,
     { garantirWebhook: jest.fn().mockResolvedValue(undefined) } as never,
     dinooNumero as never,
+    { ligada: jest.fn().mockResolvedValue(false) } as never,
   );
 
   const req = {} as AuthenticatedRequest;

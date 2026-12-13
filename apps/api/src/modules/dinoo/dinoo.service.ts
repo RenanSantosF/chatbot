@@ -361,6 +361,14 @@ export class DinooService {
     });
   }
 
+  /** O cliente respondeu SAIR: não recebe mais promoção da loja. */
+  sairDasPromocoes(telefone: string) {
+    return this.usar<{ ok: boolean; mudou: boolean }>('/bot/opt-out', {
+      method: 'POST',
+      body: { phone: telefone },
+    });
+  }
+
   pedidosDoTelefone(telefone: string) {
     return this.usar<Record<string, unknown>[]>(
       `/bot/orders?phone=${encodeURIComponent(telefone)}`,
