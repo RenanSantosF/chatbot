@@ -49,10 +49,12 @@ function itensDaSaude(s: Saude, abrirCodigo: () => void): Item[] {
   const d = s.dinoo;
   return [
     {
-      ok: d.ok,
+      ok: d.ok && (d.produtos ?? 0) > 0,
       titulo: "Dinoo respondendo",
       texto: d.ok
-        ? `${d.aberta ? "Loja aberta agora" : "Loja fechada agora"} · ${d.produtos ?? 0} produto${d.produtos === 1 ? "" : "s"} à venda.`
+        ? !d.produtos
+          ? "Nenhum produto à venda no Dinoo: o robô não tem o que oferecer. Cadastre ou ative produtos no Catálogo do Dinoo."
+          : `${d.aberta ? "Loja aberta agora" : "Loja fechada agora"} · ${d.produtos ?? 0} produto${d.produtos === 1 ? "" : "s"} à venda.`
         : d.erro === "chave"
           ? "O Dinoo recusou a chave: alguém gerou um código novo lá. Cole o código novo aqui."
           : d.erro === "desligada"
