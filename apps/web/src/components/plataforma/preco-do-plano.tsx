@@ -27,18 +27,21 @@ export function PrecoDoPlano() {
   const [salvo, setSalvo] = useState<number | null>(null);
   const [texto, setTexto] = useState("");
   const [salvando, setSalvando] = useState(false);
+  // Nunca salvo aqui: o botão fica ativo pra gravar o valor de uma vez.
+  const [jaSalvo, setJaSalvo] = useState(true);
 
   useEffect(() => {
-    apiFetch<{ centavos: number }>("/plataforma/preco")
+    apiFetch<{ centavos: number; salvo?: boolean }>("/plataforma/preco")
       .then((r) => {
         setSalvo(r.centavos);
+        setJaSalvo(r.salvo !== false);
         setTexto(emReais(r.centavos));
       })
       .catch(() => toast.error("Não deu para carregar o preço do plano."));
   }, []);
 
   const centavos = paraCentavos(texto);
-  const mudou = centavos != null && centavos !== salvo;
+  const mudou = centavos != null && (centavos !== salvo || !jaSalvo);
 
   async function salvar() {
     if (centavos == null) return;
@@ -49,6 +52,7 @@ export function PrecoDoPlano() {
         body: JSON.stringify({ centavos }),
       });
       setSalvo(centavos);
+      setJaSalvo(true);
       setTexto(emReais(centavos));
       toast.success(`Preço salvo: R$ ${emReais(centavos)} por mês.`);
     } catch (e) {

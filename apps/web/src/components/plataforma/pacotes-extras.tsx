@@ -46,10 +46,13 @@ export function PacotesExtras() {
   const [salvos, setSalvos] = useState<Pacote[] | null>(null);
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [salvando, setSalvando] = useState(false);
+  // Nunca salvo aqui: o botão fica ativo pra gravar a lista de uma vez.
+  const [jaSalvo, setJaSalvo] = useState(true);
 
   useEffect(() => {
-    apiFetch<{ pacotes: Pacote[] }>("/plataforma/pacotes")
-      .then(({ pacotes }) => {
+    apiFetch<{ pacotes: Pacote[]; salvo?: boolean }>("/plataforma/pacotes")
+      .then(({ pacotes, salvo }) => {
+        setJaSalvo(salvo !== false);
         setSalvos(pacotes);
         setLinhas(pacotes.map(paraLinha));
       })
@@ -58,7 +61,8 @@ export function PacotesExtras() {
 
   const pacotes = paraPacotes(linhas);
   const mudou =
-    pacotes != null && JSON.stringify(pacotes) !== JSON.stringify(salvos);
+    pacotes != null &&
+    (!jaSalvo || JSON.stringify(pacotes) !== JSON.stringify(salvos));
 
   function mudar(i: number, campo: keyof Linha, valor: string) {
     setLinhas((atual) =>
@@ -75,6 +79,7 @@ export function PacotesExtras() {
         body: JSON.stringify({ pacotes }),
       });
       setSalvos(r.pacotes);
+      setJaSalvo(true);
       setLinhas(r.pacotes.map(paraLinha));
       toast.success("Pacotes salvos.");
     } catch (e) {

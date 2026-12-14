@@ -103,9 +103,12 @@ export class PlataformaService {
   }
 
   /** O preço mensal do plano, em centavos: o salvo aqui, senão o da variável. */
-  async precoDoPlano(): Promise<{ centavos: number }> {
+  async precoDoPlano(): Promise<{ centavos: number; salvo: boolean }> {
+    const guardado = await centavosGuardados(this.db);
     return {
-      centavos: (await centavosGuardados(this.db)) ?? centavosDoPlano() ?? 8900,
+      centavos: guardado ?? centavosDoPlano() ?? 8900,
+      // Sem salvar aqui, ainda valem as variáveis antigas da Railway.
+      salvo: guardado != null,
     };
   }
 
@@ -119,7 +122,7 @@ export class PlataformaService {
       update: { valor: String(centavos) },
       create: { chave: CHAVE_DO_PRECO, valor: String(centavos) },
     });
-    return { centavos };
+    return { centavos, salvo: true };
   }
 
   /**
@@ -127,9 +130,9 @@ export class PlataformaService {
    * aqui; sem eles, os de `STRIPE_PACOTES` com o preço do Stripe; sem
    * nada, a régua sugerida.
    */
-  async pacotes(): Promise<{ pacotes: PacoteComPreco[] }> {
+  async pacotes(): Promise<{ pacotes: PacoteComPreco[]; salvo: boolean }> {
     const guardados = await pacotesGuardados(this.db);
-    if (guardados) return { pacotes: guardados };
+    if (guardados) return { pacotes: guardados, salvo: true };
     const daVariavel = await Promise.all(
       pacotesConfigurados().map(async ({ quantidade, precoId }) => {
         try {
@@ -143,7 +146,7 @@ export class PlataformaService {
       }),
     );
     const lidos = daVariavel.filter((p): p is PacoteComPreco => p !== null);
-    return { pacotes: lidos.length ? lidos : PACOTES_SUGERIDOS };
+    return { pacotes: lidos.length ? lidos : PACOTES_SUGERIDOS, salvo: false };
   }
 
   /** Novos pacotes. O Stripe recebe os preços novos sozinho na próxima compra. */
@@ -155,7 +158,7 @@ export class PlataformaService {
       update: { valor },
       create: { chave: CHAVE_DOS_PACOTES, valor },
     });
-    return { pacotes };
+    return { pacotes, salvo: true };
   }
 
   /** As empresas em que alguém é dono da plataforma (PLATFORM_ADMIN_EMAILS). */
