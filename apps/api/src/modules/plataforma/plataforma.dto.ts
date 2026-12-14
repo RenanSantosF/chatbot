@@ -1,4 +1,7 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -9,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { MAXIMO_DE_DIAS } from './contas-da-plataforma.service';
 import { EVENTOS_DO_NAVEGADOR } from './registro-de-eventos.service';
@@ -90,4 +94,25 @@ export class PrecoDoPlanoDto {
   @Min(100)
   @Max(1_000_000)
   centavos!: number;
+}
+
+/** Um pacote avulso de respostas de IA: tamanho e preço em centavos. */
+export class PacoteDto {
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  quantidade!: number;
+
+  @IsInt()
+  @Min(100)
+  @Max(10_000_000)
+  centavos!: number;
+}
+
+export class PacotesDto {
+  @IsArray()
+  @ArrayMaxSize(6)
+  @ValidateNested({ each: true })
+  @Type(() => PacoteDto)
+  pacotes!: PacoteDto[];
 }

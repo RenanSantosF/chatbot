@@ -27,6 +27,7 @@ import { LineChart } from "@/components/charts/line-chart";
 import { StatTile } from "@/components/charts/stat-tile";
 import { PageHeader } from "@/components/page-header";
 import { GerenciarConta } from "@/components/plataforma/gerenciar-conta";
+import { PacotesExtras } from "@/components/plataforma/pacotes-extras";
 import { PrecoDoPlano } from "@/components/plataforma/preco-do-plano";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -276,6 +277,7 @@ export default function PlataformaPage() {
       {aba === "contas" ? (
         <>
           <PrecoDoPlano />
+          <PacotesExtras />
           <Contas />
         </>
       ) : null}

@@ -11,7 +11,12 @@ import { centavosGuardados, precoDoPlano } from './preco-do-plano';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
 import { CacheCurto } from '../../common/cache/cache-curto';
-import { pacotesConfigurados, quantidadePaga } from './pacotes';
+import {
+  pacotesConfigurados,
+  pacotesGuardados,
+  precoDoPacote,
+  quantidadePaga,
+} from './pacotes';
 import { emailsDaPlataforma } from '../plataforma/plataforma.guard';
 import { RegistroDeEventos } from '../plataforma/registro-de-eventos.service';
 import {
@@ -301,7 +306,7 @@ export class BillingService {
    * vez de pedir e-mail de novo.
    */
   async criarCheckoutExtra(quantidade?: number): Promise<{ url: string }> {
-    const pacotes = pacotesConfigurados();
+    const pacotes = await this.pacotesAVenda();
     if (pacotes.length === 0) {
       throw new BadRequestException(
         'Pacote de mensagens extras não está configurado nesta instalação. Fale com o suporte.',
@@ -314,7 +319,8 @@ export class BillingService {
     if (!pacote) {
       throw new BadRequestException('Esse pacote não está mais à venda.');
     }
-    const precoId = pacote.precoId;
+    const precoId =
+      pacote.precoId ?? (await precoDoPacote(this.stripe(), pacote));
 
     const conta = await this.contaAtual();
     if (!conta.stripeCustomerId) {
@@ -357,6 +363,18 @@ export class BillingService {
   }
 
   /**
+   * Os pacotes à venda: os da tela Plataforma (preço criado no Stripe na
+   * hora) ou, sem eles, os de `STRIPE_PACOTES`.
+   */
+  private async pacotesAVenda(): Promise<
+    { quantidade: number; centavos: number; precoId?: string }[]
+  > {
+    const guardados = await pacotesGuardados(this.global.client);
+    if (guardados) return guardados;
+    return pacotesConfigurados().map((p) => ({ ...p, centavos: 0 }));
+  }
+
+  /**
    * Os pacotes à venda, com o preço que o Stripe cobra de verdade.
    *
    * O valor vem do próprio Stripe (e fica 10 minutos em memória), nunca
@@ -367,6 +385,14 @@ export class BillingService {
   async listarPacotes(): Promise<
     { quantidade: number; centavos: number | null; moeda: string | null }[]
   > {
+    const guardados = await pacotesGuardados(this.global.client);
+    if (guardados) {
+      return guardados.map(({ quantidade, centavos }) => ({
+        quantidade,
+        centavos,
+        moeda: 'brl',
+      }));
+    }
     const pacotes = pacotesConfigurados();
     return Promise.all(
       pacotes.map(async ({ quantidade, precoId }) => {

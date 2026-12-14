@@ -19,6 +19,7 @@ import {
   ErroDoNavegadorDto,
   EventoDoNavegadorDto,
   LiberarDiasDto,
+  PacotesDto,
   PrecoDoPlanoDto,
 } from './plataforma.dto';
 import { PlataformaGuard } from './plataforma.guard';
@@ -115,6 +116,21 @@ export class PlataformaController {
   @Post('preco')
   salvarPreco(@Body() dto: PrecoDoPlanoDto) {
     return this.plataforma.salvarPrecoDoPlano(dto.centavos);
+  }
+
+  @UseGuards(PlataformaGuard)
+  @BillingExempt()
+  @Get('pacotes')
+  pacotes() {
+    return this.plataforma.pacotes();
+  }
+
+  @UseGuards(PlataformaGuard)
+  @BillingExempt()
+  @HttpCode(200)
+  @Post('pacotes')
+  salvarPacotes(@Body() dto: PacotesDto) {
+    return this.plataforma.salvarPacotes(dto.pacotes);
   }
 
   @UseGuards(PlataformaGuard)

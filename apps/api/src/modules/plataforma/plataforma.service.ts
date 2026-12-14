@@ -7,6 +7,15 @@ import {
   centavosDoPlano,
   centavosGuardados,
 } from '../billing/preco-do-plano';
+import {
+  CHAVE_DOS_PACOTES,
+  PACOTES_SUGERIDOS,
+  type PacoteComPreco,
+  pacotesConfigurados,
+  pacotesGuardados,
+  pacotesValidos,
+} from '../billing/pacotes';
+import { clienteStripe } from '../billing/stripe-cliente';
 import { emailsDaPlataforma } from './plataforma.guard';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -111,6 +120,42 @@ export class PlataformaService {
       create: { chave: CHAVE_DO_PRECO, valor: String(centavos) },
     });
     return { centavos };
+  }
+
+  /**
+   * Os pacotes de respostas extras à venda, como a tela mostra: os salvos
+   * aqui; sem eles, os de `STRIPE_PACOTES` com o preço do Stripe; sem
+   * nada, a régua sugerida.
+   */
+  async pacotes(): Promise<{ pacotes: PacoteComPreco[] }> {
+    const guardados = await pacotesGuardados(this.db);
+    if (guardados) return { pacotes: guardados };
+    const daVariavel = await Promise.all(
+      pacotesConfigurados().map(async ({ quantidade, precoId }) => {
+        try {
+          const preco = await clienteStripe().prices.retrieve(precoId);
+          return preco.unit_amount
+            ? { quantidade, centavos: preco.unit_amount }
+            : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const lidos = daVariavel.filter((p): p is PacoteComPreco => p !== null);
+    return { pacotes: lidos.length ? lidos : PACOTES_SUGERIDOS };
+  }
+
+  /** Novos pacotes. O Stripe recebe os preços novos sozinho na próxima compra. */
+  async salvarPacotes(lista: PacoteComPreco[]) {
+    const pacotes = pacotesValidos(lista) ?? [];
+    const valor = JSON.stringify(pacotes);
+    await this.db.configuracaoDaPlataforma.upsert({
+      where: { chave: CHAVE_DOS_PACOTES },
+      update: { valor },
+      create: { chave: CHAVE_DOS_PACOTES, valor },
+    });
+    return { pacotes };
   }
 
   /** As empresas em que alguém é dono da plataforma (PLATFORM_ADMIN_EMAILS). */

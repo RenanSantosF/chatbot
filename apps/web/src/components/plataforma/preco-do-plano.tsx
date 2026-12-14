@@ -9,11 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api-client";
 import { ApiError } from "@/lib/api-error";
 
-const emReais = (centavos: number) =>
+export const emReais = (centavos: number) =>
   (centavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
 
 /** "89", "89,9", "1.089,90" → centavos; null se não for um valor. */
-function paraCentavos(texto: string): number | null {
+export function paraCentavos(texto: string): number | null {
   const limpo = texto.replace(/[^\d,]/g, "").replace(",", ".");
   const n = Number(limpo);
   return limpo && Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null;

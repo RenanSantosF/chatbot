@@ -1,3 +1,5 @@
+import type Stripe from 'stripe';
+
 /**
  * Os pacotes avulsos de respostas de IA à venda.
  *
@@ -70,4 +72,118 @@ export function quantidadePaga(
     quantidade <= MAXIMO_POR_PACOTE
     ? quantidade
     : QUANTIDADE_DO_PACOTE_ANTIGO;
+}
+
+/** Onde os pacotes editados na tela Plataforma ficam guardados (JSON). */
+export const CHAVE_DOS_PACOTES = 'pacotes';
+
+export interface PacoteComPreco {
+  quantidade: number;
+  centavos: number;
+}
+
+/** A régua sugerida (DEPLOY.md), pra tela já abrir preenchida. */
+export const PACOTES_SUGERIDOS: PacoteComPreco[] = [
+  { quantidade: 1000, centavos: 2990 },
+  { quantidade: 3000, centavos: 7990 },
+  { quantidade: 10000, centavos: 22990 },
+];
+
+/** Lista válida, sem repetidos, em ordem de tamanho; null se não der pra usar. */
+export function pacotesValidos(lista: unknown): PacoteComPreco[] | null {
+  if (!Array.isArray(lista)) return null;
+  const porQuantidade = new Map<number, number>();
+  for (const item of lista as Partial<PacoteComPreco>[]) {
+    const quantidade = Number(item?.quantidade);
+    const centavos = Number(item?.centavos);
+    if (
+      !Number.isInteger(quantidade) ||
+      quantidade <= 0 ||
+      quantidade > MAXIMO_POR_PACOTE ||
+      !Number.isInteger(centavos) ||
+      centavos < 100 ||
+      centavos > 10_000_000
+    ) {
+      return null;
+    }
+    porQuantidade.set(quantidade, centavos);
+  }
+  return [...porQuantidade.entries()]
+    .map(([quantidade, centavos]) => ({ quantidade, centavos }))
+    .sort((a, b) => a.quantidade - b.quantidade);
+}
+
+/** Os pacotes que o dono salvou na tela Plataforma (null se nunca salvou). */
+export async function pacotesGuardados(client: {
+  configuracaoDaPlataforma: {
+    findUnique(args: {
+      where: { chave: string };
+    }): Promise<{ valor: string } | null>;
+  };
+}): Promise<PacoteComPreco[] | null> {
+  const linha = await Promise.resolve()
+    .then(() =>
+      client.configuracaoDaPlataforma.findUnique({
+        where: { chave: CHAVE_DOS_PACOTES },
+      }),
+    )
+    .catch(() => null);
+  if (!linha) return null;
+  try {
+    return pacotesValidos(JSON.parse(linha.valor));
+  } catch {
+    return null;
+  }
+}
+
+/** Id fixo do produto dos pacotes no Stripe. */
+export const PRODUTO_DOS_PACOTES = 'bellis_pacotes';
+
+const precosEmCache = new Map<string, string>();
+
+/**
+ * O preço avulso do pacote no Stripe, achado pela lookup_key do tamanho e
+ * do valor ou criado na hora (como o do plano, ver preco-do-plano.ts).
+ */
+export async function precoDoPacote(
+  stripe: Stripe,
+  pacote: PacoteComPreco,
+): Promise<string> {
+  const chave = `bellis-pacote-${pacote.quantidade}-${pacote.centavos}`;
+  const emCache = precosEmCache.get(chave);
+  if (emCache) return emCache;
+
+  const achados = await stripe.prices.list({
+    lookup_keys: [chave],
+    active: true,
+    limit: 1,
+  });
+  let id = achados.data[0]?.id;
+  if (!id) {
+    try {
+      await stripe.products.retrieve(PRODUTO_DOS_PACOTES);
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'resource_missing') throw e;
+      await stripe.products.create({
+        id: PRODUTO_DOS_PACOTES,
+        name: 'Respostas extras de IA',
+      });
+    }
+    id = (
+      await stripe.prices.create({
+        product: PRODUTO_DOS_PACOTES,
+        currency: 'brl',
+        unit_amount: pacote.centavos,
+        lookup_key: chave,
+        nickname: `${pacote.quantidade} respostas extras`,
+      })
+    ).id;
+  }
+  precosEmCache.set(chave, id);
+  return id;
+}
+
+/** Só para os testes. */
+export function limparCacheDosPacotes() {
+  precosEmCache.clear();
 }
