@@ -2,14 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { decidirAcesso } from '../billing/acesso';
+import { centavosDoPlano } from '../billing/preco-do-plano';
 import { emailsDaPlataforma } from './plataforma.guard';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** O preço do plano, pra estimar a receita recorrente (MRR). */
 function precoMensal(): number {
-  const valor = Number(process.env.PLANO_PRECO_MENSAL ?? 89);
-  return Number.isFinite(valor) && valor > 0 ? valor : 89;
+  return (centavosDoPlano() ?? 8900) / 100;
 }
 
 /** Os nomes que o cadastro grava em `comoConheceu`, e como aparecem. */

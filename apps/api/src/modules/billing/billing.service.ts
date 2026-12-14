@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import Stripe from 'stripe';
+import { precoDoPlano } from './preco-do-plano';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
 import { CacheCurto } from '../../common/cache/cache-curto';
@@ -192,7 +193,8 @@ export class BillingService {
   /**
    * Abre uma sessão de Checkout pra empresa assinar.
    *
-   * Um plano só por enquanto (`STRIPE_PRICE_ID`) — quando existir mais de
+   * Um plano só por enquanto (`PLANO_PRECO_MENSAL`, ver preco-do-plano.ts;
+   * `STRIPE_PRICE_ID` só sem ela) — quando existir mais de
    * um, o preço escolhido na tela vira parâmetro aqui, mas a mecânica de
    * abrir e sincronizar continua a mesma.
    *
@@ -205,7 +207,9 @@ export class BillingService {
    * AiUsageService).
    */
   async criarCheckout(): Promise<{ url: string }> {
-    const precoId = process.env.STRIPE_PRICE_ID;
+    const precoId = process.env.STRIPE_SECRET_KEY
+      ? await precoDoPlano(this.stripe())
+      : null;
     if (!precoId) {
       throw new BadRequestException(
         'Nenhum plano de assinatura configurado nesta instalação. Fale com o suporte.',
