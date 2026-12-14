@@ -1643,3 +1643,13 @@ model ConviteDinoo {
   @@map("convites_dinoo")
 }
 
+
+/// Ajustes da plataforma inteira (não de uma empresa), editados pelo dono
+/// na tela Plataforma. Chave e valor: hoje só o preço do plano.
+model ConfiguracaoDaPlataforma {
+  chave        String   @id
+  valor        String
+  atualizadoEm DateTime @updatedAt
+
+  @@map("configuracoes_da_plataforma")
+}

@@ -2,14 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { decidirAcesso } from '../billing/acesso';
-import { centavosDoPlano } from '../billing/preco-do-plano';
+import {
+  CHAVE_DO_PRECO,
+  centavosDoPlano,
+  centavosGuardados,
+} from '../billing/preco-do-plano';
 import { emailsDaPlataforma } from './plataforma.guard';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** O preço do plano, pra estimar a receita recorrente (MRR). */
-function precoMensal(): number {
-  return (centavosDoPlano() ?? 8900) / 100;
+async function precoMensal(
+  client: Parameters<typeof centavosGuardados>[0],
+): Promise<number> {
+  return ((await centavosGuardados(client)) ?? centavosDoPlano() ?? 8900) / 100;
 }
 
 /** Os nomes que o cadastro grava em `comoConheceu`, e como aparecem. */
@@ -85,6 +91,26 @@ export class PlataformaService {
 
   private get db() {
     return this.prisma.client;
+  }
+
+  /** O preço mensal do plano, em centavos: o salvo aqui, senão o da variável. */
+  async precoDoPlano(): Promise<{ centavos: number }> {
+    return {
+      centavos: (await centavosGuardados(this.db)) ?? centavosDoPlano() ?? 8900,
+    };
+  }
+
+  /**
+   * Novo preço do plano. A Stripe recebe o preço novo sozinha na próxima
+   * assinatura (ver preco-do-plano.ts); quem já assina segue no antigo.
+   */
+  async salvarPrecoDoPlano(centavos: number) {
+    await this.db.configuracaoDaPlataforma.upsert({
+      where: { chave: CHAVE_DO_PRECO },
+      update: { valor: String(centavos) },
+      create: { chave: CHAVE_DO_PRECO, valor: String(centavos) },
+    });
+    return { centavos };
   }
 
   /** As empresas em que alguém é dono da plataforma (PLATFORM_ADMIN_EMAILS). */
@@ -227,12 +253,13 @@ export class PlataformaService {
       where: { tipo: 'assinatura_cancelada', createdAt: { gte: desde } },
     });
 
+    const preco = await precoMensal(this.db);
     return {
       contas: { total: contasTotal, novas: contasNovas, ...porSituacao },
       receita: {
-        mrr: pagantes.size * precoMensal(),
+        mrr: pagantes.size * preco,
         assinantes: pagantes.size,
-        precoMensal: precoMensal(),
+        precoMensal: preco,
         pacotesExtras: pacotes,
         cancelamentos,
       },

@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import Stripe from 'stripe';
-import { precoDoPlano } from './preco-do-plano';
+import { centavosGuardados, precoDoPlano } from './preco-do-plano';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { TenantPrismaService } from '../../common/prisma/tenant-prisma.service';
 import { CacheCurto } from '../../common/cache/cache-curto';
@@ -208,7 +208,11 @@ export class BillingService {
    */
   async criarCheckout(): Promise<{ url: string }> {
     const precoId = process.env.STRIPE_SECRET_KEY
-      ? await precoDoPlano(this.stripe())
+      ? await precoDoPlano(
+          this.stripe(),
+          process.env,
+          await centavosGuardados(this.global.client),
+        )
       : null;
     if (!precoId) {
       throw new BadRequestException(

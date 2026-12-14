@@ -83,3 +83,11 @@ export class ApagarContaDto {
   @MaxLength(200)
   confirmacao!: string;
 }
+
+/** Preço mensal do plano, em centavos (R$ 1,00 a R$ 10.000,00). */
+export class PrecoDoPlanoDto {
+  @IsInt()
+  @Min(100)
+  @Max(1_000_000)
+  centavos!: number;
+}

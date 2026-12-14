@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
 import {
   centavosDoPlano,
+  centavosGuardados,
   limparCacheDoPreco,
   precoDoPlano,
   PRODUTO_BELLIS,
@@ -75,5 +76,31 @@ describe('preço do plano do Bellis', () => {
     ).toBe('price_v');
     expect(await precoDoPlano(s as unknown as Stripe, {})).toBeNull();
     expect(s.prices.list).not.toHaveBeenCalled();
+  });
+
+  it('o preço salvo na tela Plataforma vale mais que a variável', async () => {
+    const s = stripeFalso();
+    await precoDoPlano(
+      s as unknown as Stripe,
+      { PLANO_PRECO_MENSAL: '89' },
+      4990,
+    );
+    expect(s.prices.list).toHaveBeenCalledWith(
+      expect.objectContaining({ lookup_keys: ['bellis-mensal-4990'] }),
+    );
+  });
+
+  it('lê o salvo e ignora tabela ausente ou valor estranho', async () => {
+    const com = (valor: string | null) => ({
+      configuracaoDaPlataforma: {
+        findUnique: jest.fn().mockResolvedValue(valor ? { valor } : null),
+      },
+    });
+    expect(await centavosGuardados(com('9990'))).toBe(9990);
+    expect(await centavosGuardados(com('abc'))).toBeNull();
+    expect(await centavosGuardados(com(null))).toBeNull();
+    expect(
+      await centavosGuardados({} as Parameters<typeof centavosGuardados>[0]),
+    ).toBeNull();
   });
 });

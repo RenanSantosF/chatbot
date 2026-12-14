@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Marca } from "@/components/marca";
 import { apiFetch } from "@/lib/api-client";
+import { formatarPreco } from "@/lib/preco";
 import { ApiError } from "@/lib/api-error";
 import {
   erroDaEmpresa,
@@ -65,8 +66,6 @@ const PASSOS = [
 type Passo = (typeof PASSOS)[number];
 /** Quantos passos contam no "2 de 6": o de boas-vindas não é pergunta. */
 const PERGUNTAS = PASSOS.length - 1;
-
-const PRECO_MENSAL = "89";
 
 /** "Onde nos conheceu?" — opcional, em um clique. Vai pro painel da plataforma. */
 const ORIGENS = [
@@ -144,6 +143,16 @@ export function AssistenteDeCadastro() {
 
   const passo = PASSOS[indice];
   const nome = primeiroNome(dados.ownerName);
+
+  // O preço que o admin definiu na tela Plataforma — o mesmo do checkout.
+  const [PRECO_MENSAL, setPrecoMensal] = useState("89");
+  useEffect(() => {
+    apiFetch<{ centavos: number }>("/plataforma/preco")
+      .then(({ centavos }) => {
+        if (centavos > 0) setPrecoMensal(formatarPreco(centavos));
+      })
+      .catch(() => undefined);
+  }, []);
 
   // O passo "abriu o cadastro" do funil — e a campanha, pra quem chegou
   // direto aqui por um link de anúncio, sem passar pela landing.

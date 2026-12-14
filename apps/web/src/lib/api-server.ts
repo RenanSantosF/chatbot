@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { ApiError, parseErrorMessage } from "./api-error";
 import type { MeResponse } from "./types";
+import { formatarPreco } from "./preco";
 
 const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:3001";
 
@@ -75,5 +76,20 @@ export async function sessaoNaPaginaPublica(): Promise<MeResponse | null> {
     return await apiFetchServer<MeResponse>("/auth/me");
   } catch {
     return null;
+  }
+}
+
+/**
+ * O preço do plano que o admin definiu na tela Plataforma — o mesmo que o
+ * checkout cobra. Se a API não responder, a página mostra o padrão.
+ */
+export async function precoMensalDoPlano(): Promise<string> {
+  try {
+    const res = await fetch(`${API_INTERNAL_URL}/api/plataforma/preco`, { cache: "no-store" });
+    if (!res.ok) return "89";
+    const { centavos } = (await res.json()) as { centavos?: number };
+    return centavos && centavos > 0 ? formatarPreco(centavos) : "89";
+  } catch {
+    return "89";
   }
 }

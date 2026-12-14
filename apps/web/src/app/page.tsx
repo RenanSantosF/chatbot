@@ -15,7 +15,7 @@ import { Marca } from "@/components/marca";
 import { redirect } from "next/navigation";
 import { ConversaDemo } from "@/components/publico/conversa-demo";
 import { RastreioDaLanding } from "@/components/plataforma/rastreio-da-landing";
-import { sessaoNaPaginaPublica } from "@/lib/api-server";
+import { precoMensalDoPlano, sessaoNaPaginaPublica } from "@/lib/api-server";
 import { EMPRESA, SITE_DESCRIPTION, SITE_NAME, absoluto } from "@/lib/site";
 
 /*
@@ -70,14 +70,6 @@ const PASSOS = [
 ];
 
 /**
- * O preço mostrado na página — num lugar só.
- *
- * Quem cobra de verdade é o preço cadastrado no Stripe (`STRIPE_PRICE_ID`);
- * este número é só o que a página anuncia. Mudou lá, muda aqui.
- */
-const PRECO_MENSAL = "89";
-
-/**
  * O que o plano único inclui.
  *
  * O preço é texto solto, não vem de constante do sistema — quem cobra de
@@ -100,7 +92,8 @@ const PLANO_INCLUI = [
  * Também alimentam o bloco de perguntas frequentes do Google (ver o
  * JSON-LD), que ocupa mais espaço no resultado de busca que um link comum.
  */
-const PERGUNTAS = [
+function perguntas(PRECO_MENSAL: string) {
+  return [
   {
     pergunta: "Preciso trocar o número da empresa?",
     resposta:
@@ -131,7 +124,8 @@ const PERGUNTAS = [
     resposta:
       "Não. A Bellis guarda uma cópia própria de fotos, áudios e documentos, que continua abrindo no ano que vem.",
   },
-];
+  ];
+}
 
 /**
  * A landing fala pelo problema, não pela categoria.
@@ -167,6 +161,8 @@ export default async function Home() {
   if (session) {
     redirect("/dashboard");
   }
+  const PRECO_MENSAL = await precoMensalDoPlano();
+  const PERGUNTAS = perguntas(PRECO_MENSAL);
 
   return (
     <div className="flex flex-1 flex-col bg-background">

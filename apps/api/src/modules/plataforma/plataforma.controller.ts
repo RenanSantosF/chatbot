@@ -19,6 +19,7 @@ import {
   ErroDoNavegadorDto,
   EventoDoNavegadorDto,
   LiberarDiasDto,
+  PrecoDoPlanoDto,
 } from './plataforma.dto';
 import { PlataformaGuard } from './plataforma.guard';
 import { PlataformaService } from './plataforma.service';
@@ -99,6 +100,21 @@ export class PlataformaController {
   relatorio(@Query('dias') dias?: string) {
     const periodo = [7, 30, 90].includes(Number(dias)) ? Number(dias) : 30;
     return this.plataforma.relatorio(periodo);
+  }
+
+  /** Público: o site e o cadastro mostram o preço que vale agora. */
+  @Public()
+  @Get('preco')
+  preco() {
+    return this.plataforma.precoDoPlano();
+  }
+
+  @UseGuards(PlataformaGuard)
+  @BillingExempt()
+  @HttpCode(200)
+  @Post('preco')
+  salvarPreco(@Body() dto: PrecoDoPlanoDto) {
+    return this.plataforma.salvarPrecoDoPlano(dto.centavos);
   }
 
   @UseGuards(PlataformaGuard)

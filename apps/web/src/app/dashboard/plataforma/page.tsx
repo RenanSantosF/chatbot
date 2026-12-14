@@ -27,6 +27,7 @@ import { LineChart } from "@/components/charts/line-chart";
 import { StatTile } from "@/components/charts/stat-tile";
 import { PageHeader } from "@/components/page-header";
 import { GerenciarConta } from "@/components/plataforma/gerenciar-conta";
+import { PrecoDoPlano } from "@/components/plataforma/preco-do-plano";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -272,7 +273,12 @@ export default function PlataformaPage() {
       {aba === "geral" ? <VisaoGeral relatorio={relatorio} /> : null}
       {aba === "funil" ? <Funil relatorio={relatorio} /> : null}
       {aba === "origem" ? <Origem relatorio={relatorio} /> : null}
-      {aba === "contas" ? <Contas /> : null}
+      {aba === "contas" ? (
+        <>
+          <PrecoDoPlano />
+          <Contas />
+        </>
+      ) : null}
       {aba === "conexoes" ? <Conexoes /> : null}
       {aba === "erros" ? <Erros /> : null}
     </div>
